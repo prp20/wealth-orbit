@@ -40,3 +40,8 @@ docs/releases/
 docs/superpowers/
 
 .worktrees/
+
+# One-time Android setup export (contains secrets — never commit)
+wealth-orbit-android-setup.json
+*-android-setup.json
+

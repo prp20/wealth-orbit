@@ -68,8 +68,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // 42.2.x dexes on minSdk 24; 42.7+ needs API 26 (MethodHandle).
-    implementation("org.postgresql:postgresql:42.2.27")
+    // 42.2.9: dexes on minSdk 24 and does NOT touch java.lang.management
+    // (42.2.14+ calls ManagementFactory → crash on Android).
+    implementation("org.postgresql:postgresql:42.2.9")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
 

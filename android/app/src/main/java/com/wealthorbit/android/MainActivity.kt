@@ -22,17 +22,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.ui.agent.AgentScreen
 import com.wealthorbit.android.ui.home.HomeScreen
 import com.wealthorbit.android.ui.portfolio.PortfolioScreen
 import com.wealthorbit.android.ui.settings.SettingsScreen
 import com.wealthorbit.android.ui.setup.SetupScreen
+import com.wealthorbit.android.ui.stock.StockDetailScreen
 import com.wealthorbit.android.ui.theme.WealthOrbitTheme
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +112,25 @@ fun WealthOrbitApp(startDestination: String = "setup") {
                     },
                 )
             }
-            composable(Dest.Home.route) { HomeScreen() }
+            composable(Dest.Home.route) {
+                HomeScreen(
+                    onOpenStock = { symbol ->
+                        val encoded = URLEncoder.encode(symbol, StandardCharsets.UTF_8.name())
+                        navController.navigate("stock/$encoded")
+                    },
+                )
+            }
+            composable(
+                route = "stock/{symbol}",
+                arguments = listOf(navArgument("symbol") { type = NavType.StringType }),
+            ) { entry ->
+                val raw = entry.arguments?.getString("symbol").orEmpty()
+                val symbol = URLDecoder.decode(raw, StandardCharsets.UTF_8.name())
+                StockDetailScreen(
+                    symbol = symbol,
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable(Dest.Portfolio.route) { PortfolioScreen() }
             composable(Dest.Agent.route) { AgentScreen() }
             composable(Dest.Settings.route) {
