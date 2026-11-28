@@ -2,14 +2,14 @@ name: market-data-refresh
 
 on:
   schedule:
-    # ~17:47 IST weekdays (12:17 UTC). Off-peak minute avoids :00 pileups.
-    - cron: "17 12 * * 1-5"
+    # 17:00 IST weekdays (Mon-Fri) = 11:30 UTC.
+    - cron: "30 11 * * 1-5"
   workflow_dispatch:
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +27,6 @@ jobs:
           # SUPABASE_SERVICE_ROLE_KEY, or VAULT_USER_ID on this job.
           DATABASE_URL: ${{ secrets.MARKET_DATABASE_URL }}
           CI: "true"
-          # Optional overrides (repo Variables). Script defaults: stocks=50, funds=30.
+          # Optional overrides (repo Variables). 0 or unset = all seeded stocks/funds.
           MARKET_REFRESH_STOCK_LIMIT: ${{ vars.MARKET_REFRESH_STOCK_LIMIT }}
           MARKET_REFRESH_FUND_LIMIT: ${{ vars.MARKET_REFRESH_FUND_LIMIT }}
