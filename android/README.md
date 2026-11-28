@@ -35,6 +35,19 @@ Unit tests:
 
 Store only in EncryptedSharedPreferences after setup — never commit pooler passwords, encryption secrets, or Groq keys.
 
+### Transfer from PC without retyping
+
+1. Put `ANDROID_DATABASE_URL` (restricted Android pooler), `PORTFOLIO_ENCRYPTION_SECRET`, and `VAULT_USER_ID` in repo `.env`.
+2. Export a one-time file (gitignored):
+   ```bash
+   uv run python portfolio-service/scripts/export_android_setup.py
+   ```
+3. Copy `wealth-orbit-android-setup.json` to the phone (USB, Nearby Share, Drive).
+4. In the app: **Setup → Import setup file** → pick the JSON → **Save & continue**.
+5. Delete the JSON from phone and PC after import.
+
 ## Note on Postgres drivers
 
-Use `org.postgresql:postgresql:42.2.27` (dexes on `minSdk 24`). Newer 42.7+ jars need API 26.
+Use `org.postgresql:postgresql:42.2.9` (dexes on `minSdk 24`, no `ManagementFactory`).
+Avoid 42.2.14+ (crashes on Android via `ManagementFactory`) and 42.7+ (needs API 26).
+Android also needs a tiny `javax.security.sasl.SaslException` stub for Supabase SCRAM auth.

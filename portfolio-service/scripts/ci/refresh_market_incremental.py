@@ -40,8 +40,9 @@ logger = logging.getLogger("wealth_orbit.ci.market_refresh")
 
 # Lookback past watermark so late Yahoo revisions / holidays still upsert.
 STOCK_WATERMARK_LOOKBACK_DAYS = 7
-DEFAULT_STOCK_LIMIT = 50
-DEFAULT_FUND_LIMIT = 30
+# 0 means no limit (refresh all seeded stocks/funds).
+DEFAULT_STOCK_LIMIT = 0
+DEFAULT_FUND_LIMIT = 0
 STOCK_PAUSE_SECS = 0.35
 
 
@@ -101,29 +102,28 @@ def list_active_index_codes(conn) -> list[str]:
         return [str(row[0]) for row in cur.fetchall() if row[0]]
 
 
-def list_seeded_stock_symbols(conn, *, limit: int) -> list[tuple[str, date | None]]:
+def list_seeded_stock_symbols(conn, *, limit: int | None = None) -> list[tuple[str, date | None]]:
     """Active stocks that already have at least one daily price row."""
-    with conn.cursor() as cur:
-        cur.execute(
-            """
+    sql = """
             SELECT s.trading_symbol, MAX(p.trading_date) AS watermark
             FROM market_data.stock_reference s
             JOIN market_data.stock_daily_prices p ON p.stock_id = s.stock_id
             WHERE s.is_active = TRUE
             GROUP BY s.trading_symbol
             ORDER BY s.trading_symbol
-            LIMIT %s
-            """,
-            (limit,),
-        )
+            """
+    params: tuple = ()
+    if limit is not None and limit > 0:
+        sql += " LIMIT %s"
+        params = (limit,)
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
         return [(str(sym), wm) for sym, wm in cur.fetchall()]
 
 
-def list_seeded_fund_codes(conn, *, limit: int) -> list[str]:
+def list_seeded_fund_codes(conn, *, limit: int | None = None) -> list[str]:
     """Active funds that already have NAV history."""
-    with conn.cursor() as cur:
-        cur.execute(
-            """
+    sql = """
             SELECT m.scheme_code
             FROM market_data.mutual_fund_reference m
             WHERE m.is_active = TRUE
@@ -132,10 +132,13 @@ def list_seeded_fund_codes(conn, *, limit: int) -> list[str]:
                 WHERE h.scheme_id = m.scheme_id
               )
             ORDER BY m.scheme_code
-            LIMIT %s
-            """,
-            (limit,),
-        )
+            """
+    params: tuple = ()
+    if limit is not None and limit > 0:
+        sql += " LIMIT %s"
+        params = (limit,)
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
         return [str(row[0]) for row in cur.fetchall() if row[0]]
 
 

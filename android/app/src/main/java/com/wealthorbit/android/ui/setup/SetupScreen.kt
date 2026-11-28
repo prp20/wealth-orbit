@@ -1,5 +1,8 @@
 package com.wealthorbit.android.ui.setup
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +26,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wealthorbit.android.db.AppConfig
 import com.wealthorbit.android.db.PoolerConfigStore
+import com.wealthorbit.android.setup.parseSetupJson
 
 @Composable
 fun SetupScreen(onConfigured: () -> Unit) {
@@ -33,6 +38,27 @@ fun SetupScreen(onConfigured: () -> Unit) {
     var vaultUserId by remember { mutableStateOf(existing.vaultUserId) }
     var groqKey by remember { mutableStateOf(existing.groqApiKey) }
     var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: throw IllegalStateException("Could not read file")
+            val parsed = parseSetupJson(text)
+            poolerUrl = parsed.poolerUrl
+            secret = parsed.encryptionSecret
+            vaultUserId = parsed.vaultUserId
+            groqKey = parsed.groqApiKey
+            notice = "Imported from file — review fields, then Save & continue"
+            error = null
+        }.onFailure {
+            error = it.message ?: "Import failed"
+            notice = null
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -43,10 +69,17 @@ fun SetupScreen(onConfigured: () -> Unit) {
     ) {
         Text("Wealth Orbit", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Paste the restricted session pooler URL (market read-only role), " +
-                "encryption secret, and vault user id. Never use the PC postgres superuser URL.",
+            "Paste values, or import a one-time setup JSON from your PC " +
+                "(export with portfolio-service/scripts/export_android_setup.py). " +
+                "Never use the PC postgres superuser URL.",
             style = MaterialTheme.typography.bodyMedium,
         )
+        OutlinedButton(
+            onClick = { importLauncher.launch("application/json") },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Import setup file")
+        }
         OutlinedTextField(
             value = poolerUrl,
             onValueChange = { poolerUrl = it },
@@ -77,6 +110,9 @@ fun SetupScreen(onConfigured: () -> Unit) {
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
         )
+        notice?.let {
+            Text(it, color = MaterialTheme.colorScheme.secondary)
+        }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
         }

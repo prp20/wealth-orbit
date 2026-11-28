@@ -59,3 +59,58 @@ def test_require_database_url(refresh_mod, monkeypatch):
         refresh_mod.require_database_url()
     monkeypatch.setenv("DATABASE_URL", "postgresql://x")
     assert refresh_mod.require_database_url() == "postgresql://x"
+
+
+class _FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+        self.executed: list[tuple[str, tuple]] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, sql, params=()):
+        self.executed.append((sql, params))
+
+    def fetchall(self):
+        return self.rows
+
+
+class _FakeConn:
+    def __init__(self, rows):
+        self.cur = _FakeCursor(rows)
+
+    def cursor(self):
+        return self.cur
+
+
+def test_list_seeded_stock_symbols_unlimited_by_default(refresh_mod):
+    assert refresh_mod.DEFAULT_STOCK_LIMIT == 0
+    conn = _FakeConn([("INFY", date(2026, 11, 20)), ("TCS", date(2026, 11, 20))])
+    rows = refresh_mod.list_seeded_stock_symbols(conn, limit=0)
+    assert len(rows) == 2
+    sql, params = conn.cur.executed[0]
+    assert "LIMIT" not in sql
+    assert params == ()
+
+
+def test_list_seeded_stock_symbols_with_positive_limit(refresh_mod):
+    conn = _FakeConn([("INFY", date(2026, 11, 20))])
+    rows = refresh_mod.list_seeded_stock_symbols(conn, limit=5)
+    assert len(rows) == 1
+    sql, params = conn.cur.executed[0]
+    assert "LIMIT %s" in sql
+    assert params == (5,)
+
+
+def test_list_seeded_fund_codes_unlimited_by_default(refresh_mod):
+    assert refresh_mod.DEFAULT_FUND_LIMIT == 0
+    conn = _FakeConn([("119551",), ("120503",)])
+    rows = refresh_mod.list_seeded_fund_codes(conn, limit=0)
+    assert rows == ["119551", "120503"]
+    sql, params = conn.cur.executed[0]
+    assert "LIMIT" not in sql
+    assert params == ()
