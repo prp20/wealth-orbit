@@ -21,8 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.wealthorbit.android.agent.ChatMessage
-import com.wealthorbit.android.agent.GroqClient
+import com.wealthorbit.android.agent.DatabaseAgent
 import com.wealthorbit.android.agent.SkillLoader
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.vault.VaultRepository
@@ -35,7 +34,7 @@ fun AgentScreen() {
     val context = LocalContext.current
     val store = remember { PoolerConfigStore(context) }
     val vaultRepo = remember { VaultRepository() }
-    val groq = remember { GroqClient() }
+    val agent = remember { DatabaseAgent() }
     val scope = rememberCoroutineScope()
 
     var question by remember { mutableStateOf("") }
@@ -52,9 +51,9 @@ fun AgentScreen() {
     ) {
         Text("Agent", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Disclosure: when you ask a question, a summary of your decrypted portfolio " +
-                "and the local skill.md are sent to Groq over HTTPS. Wealth Orbit does not " +
-                "give personalized investment advice.",
+            "Disclosure: when you ask a question, your decrypted portfolio, the stored market " +
+                "data needed to answer it, and the local skill.md are sent to Groq over HTTPS. " +
+                "Wealth Orbit does not give personalized investment advice.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.secondary,
         )
@@ -78,28 +77,14 @@ fun AgentScreen() {
                             if (cfg.groqApiKey.isBlank()) {
                                 throw IllegalStateException("Add a Groq API key in Setup")
                             }
+                            if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                             val skill = SkillLoader.load(context)
-                            val portfolio = if (store.isConfigured()) {
-                                vaultRepo.loadDecrypted(cfg)
-                            } else {
-                                null
-                            }
-                            val holdingsSummary = portfolio?.holdings
-                                ?.take(40)
-                                ?.joinToString("\n") { "- ${it.assetName}: qty ${it.quantity}, invested ${it.investedAmount}" }
-                                ?: "(no vault holdings loaded)"
-                            val system = buildString {
-                                appendLine(skill)
-                                appendLine()
-                                appendLine("Portfolio snapshot (on-device decrypt; do not invent extras):")
-                                appendLine(holdingsSummary)
-                            }
-                            groq.chat(
-                                cfg.groqApiKey,
-                                listOf(
-                                    ChatMessage(role = "system", content = system),
-                                    ChatMessage(role = "user", content = question.trim()),
-                                ),
+                            val portfolio = runCatching { vaultRepo.loadDecrypted(cfg) }.getOrNull()
+                            agent.answer(
+                                config = cfg,
+                                question = question.trim(),
+                                skill = skill,
+                                portfolio = portfolio,
                             )
                         }
                     }

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.wealthorbit.android.db.AppConfig
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.setup.parseSetupJson
+import com.wealthorbit.android.ui.components.HeroCard
 
 @Composable
 fun SetupScreen(onConfigured: () -> Unit) {
@@ -61,61 +62,19 @@ fun SetupScreen(onConfigured: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Wealth Orbit", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Paste values, or import a one-time setup JSON from your PC " +
-                "(export with portfolio-service/scripts/export_android_setup.py). " +
-                "Never use the PC postgres superuser URL.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedButton(
-            onClick = { importLauncher.launch("application/json") },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        HeroCard("Wealth Orbit", "Your market desk", "Stocks, funds, and your portfolio on this phone. The PC does not need to stay on.")
+        OutlinedButton(onClick = { importLauncher.launch("application/json") }, modifier = Modifier.fillMaxWidth()) {
             Text("Import setup file")
         }
-        OutlinedTextField(
-            value = poolerUrl,
-            onValueChange = { poolerUrl = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Restricted pooler URL") },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = secret,
-            onValueChange = { secret = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Portfolio encryption secret") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = vaultUserId,
-            onValueChange = { vaultUserId = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("VAULT_USER_ID") },
-            singleLine = true,
-        )
-        OutlinedTextField(
-            value = groqKey,
-            onValueChange = { groqKey = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Groq API key (optional)") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-        )
-        notice?.let {
-            Text(it, color = MaterialTheme.colorScheme.secondary)
-        }
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
-        }
+        OutlinedTextField(poolerUrl, { poolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted pooler URL") }, singleLine = true)
+        OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Portfolio encryption secret") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(vaultUserId, { vaultUserId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Vault user ID") }, singleLine = true)
+        OutlinedTextField(groqKey, { groqKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Groq API key · optional") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        notice?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = {
                 error = when {
@@ -126,14 +85,7 @@ fun SetupScreen(onConfigured: () -> Unit) {
                 }
                 if (error == null) {
                     try {
-                        store.save(
-                            AppConfig(
-                                poolerUrl = poolerUrl,
-                                encryptionSecret = secret,
-                                vaultUserId = vaultUserId,
-                                groqApiKey = groqKey,
-                            ),
-                        )
+                        store.save(AppConfig(poolerUrl, secret, vaultUserId, groqKey))
                         onConfigured()
                     } catch (e: Exception) {
                         error = e.message ?: "Could not save setup"
@@ -141,8 +93,7 @@ fun SetupScreen(onConfigured: () -> Unit) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Save & continue")
-        }
+        ) { Text("Save & continue") }
+        Text("Never paste the PC superuser database URL.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

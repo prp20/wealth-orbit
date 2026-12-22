@@ -2,8 +2,12 @@ package com.wealthorbit.android.vault
 
 import com.wealthorbit.android.db.AppConfig
 import com.wealthorbit.android.db.PostgresPooler
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.util.UUID
 
@@ -19,17 +23,82 @@ data class HoldingView(
     val assetName: String,
     val quantity: String,
     val investedAmount: String,
+    val assetType: String = "",
+    val externalId: String = "",
+)
+
+data class TransactionView(
+    val assetName: String,
+    val type: String,
+    val quantity: String,
+    val amount: String,
+    val price: String,
+    val date: String,
 )
 
 data class DecryptedPortfolio(
     val vaultGeneration: Int,
     val version: Int,
     val holdings: List<HoldingView>,
+    val transactions: List<TransactionView> = emptyList(),
     val assetCount: Int,
     val transactionCount: Int,
 )
 
 class VaultConflictException(message: String) : Exception(message)
+
+private val vaultJson = Json { ignoreUnknownKeys = true }
+
+private fun JsonObject.str(key: String, fallback: String = ""): String =
+    this[key]?.jsonPrimitive?.contentOrNull ?: fallback
+
+fun parseVaultSnapshot(json: String, vaultGeneration: Int, version: Int): DecryptedPortfolio {
+    val root = vaultJson.parseToJsonElement(json).jsonObject
+    val assets = root["assets"] as? JsonArray ?: JsonArray(emptyList())
+    val nameById = mutableMapOf<String, String>()
+    val typeById = mutableMapOf<String, String>()
+    val externalById = mutableMapOf<String, String>()
+    for (element in assets) {
+        val a = element.jsonObject
+        val id = a.str("asset_id")
+        nameById[id] = a.str("asset_name").ifBlank { a.str("external_id") }
+        typeById[id] = a.str("asset_type")
+        externalById[id] = a.str("external_id")
+    }
+    val holdingsJson = root["holdings"] as? JsonArray ?: JsonArray(emptyList())
+    val holdings = holdingsJson.map { element ->
+        val h = element.jsonObject
+        val assetId = h.str("asset_id")
+        HoldingView(
+            assetName = nameById[assetId] ?: assetId,
+            quantity = h.str("current_quantity", "0"),
+            investedAmount = h.str("invested_amount", "0"),
+            assetType = typeById[assetId].orEmpty(),
+            externalId = externalById[assetId].orEmpty(),
+        )
+    }
+    val tx = root["transactions"] as? JsonArray ?: JsonArray(emptyList())
+    val transactions = tx.map { element ->
+        val t = element.jsonObject
+        val assetId = t.str("asset_id")
+        TransactionView(
+            assetName = nameById[assetId] ?: assetId,
+            type = t.str("transaction_type"),
+            quantity = t.str("quantity"),
+            amount = t.str("transaction_amount"),
+            price = t.str("price_per_unit"),
+            date = t.str("transaction_date"),
+        )
+    }.sortedByDescending { it.date }
+    return DecryptedPortfolio(
+        vaultGeneration = vaultGeneration,
+        version = version,
+        holdings = holdings,
+        transactions = transactions,
+        assetCount = assets.size,
+        transactionCount = tx.size,
+    )
+}
 
 class VaultRepository {
     fun fetchRow(config: AppConfig): VaultRow? {
@@ -64,35 +133,7 @@ class VaultRepository {
             userId = config.vaultUserId,
             vaultGeneration = row.vaultGeneration,
         )
-        val root = JSONObject(json)
-        val assets = root.optJSONArray("assets") ?: JSONArray()
-        val nameById = mutableMapOf<String, String>()
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            nameById[a.getString("asset_id")] = a.optString("asset_name", a.optString("external_id"))
-        }
-        val holdingsJson = root.optJSONArray("holdings") ?: JSONArray()
-        val holdings = buildList {
-            for (i in 0 until holdingsJson.length()) {
-                val h = holdingsJson.getJSONObject(i)
-                val assetId = h.getString("asset_id")
-                add(
-                    HoldingView(
-                        assetName = nameById[assetId] ?: assetId,
-                        quantity = h.optString("current_quantity", "0"),
-                        investedAmount = h.optString("invested_amount", "0"),
-                    ),
-                )
-            }
-        }
-        val tx = root.optJSONArray("transactions") ?: JSONArray()
-        return DecryptedPortfolio(
-            vaultGeneration = row.vaultGeneration,
-            version = row.version,
-            holdings = holdings,
-            assetCount = assets.length(),
-            transactionCount = tx.length(),
-        )
+        return parseVaultSnapshot(json, row.vaultGeneration, row.version)
     }
 
     /**

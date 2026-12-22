@@ -25,249 +25,223 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wealthorbit.android.data.WatchItem
+import com.wealthorbit.android.data.WatchlistStore
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.db.PostgresPooler
-import com.wealthorbit.android.market.MarketRepository
+import com.wealthorbit.android.market.FundamentalsView
+import com.wealthorbit.android.market.HistoryPoint
+import com.wealthorbit.android.market.ShareholdingView
 import com.wealthorbit.android.market.StockDetail
+import com.wealthorbit.android.market.StockDetailData
+import com.wealthorbit.android.market.TechnicalsView
+import com.wealthorbit.android.ui.components.ChangePill
+import com.wealthorbit.android.ui.components.ChipRow
+import com.wealthorbit.android.ui.components.LineChart
+import com.wealthorbit.android.ui.components.SectionTitle
+import com.wealthorbit.android.ui.components.Segmented
+import com.wealthorbit.android.ui.components.StatGrid
+import com.wealthorbit.android.ui.dayChangePercent
 import com.wealthorbit.android.ui.formatAsOf
-import com.wealthorbit.android.ui.formatIndexLevel
+import com.wealthorbit.android.ui.formatLargeMoney
+import com.wealthorbit.android.ui.formatPercentPoints
+import com.wealthorbit.android.ui.formatRatio
 import com.wealthorbit.android.ui.formatStockPrice
-import java.math.BigDecimal
-import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun StockDetailScreen(
-    symbol: String,
-    onBack: () -> Unit,
-) {
+fun StockDetailScreen(symbol: String, onBack: () -> Unit, onOpenStock: (String) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { PoolerConfigStore(context) }
-    val repo = remember { MarketRepository() }
-    val compact = LocalConfiguration.current.screenWidthDp < 360
-    val contentPad = if (compact) 16.dp else 20.dp
-    var loading by remember { mutableStateOf(true) }
+    val data = remember { StockDetailData() }
+    val watch = remember { WatchlistStore(context) }
+    var loading by remember(symbol) { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var detail by remember { mutableStateOf<StockDetail?>(null) }
+    var detail by remember(symbol) { mutableStateOf<StockDetail?>(null) }
+    var prev by remember(symbol) { mutableStateOf<java.math.BigDecimal?>(null) }
+    var tab by remember(symbol) { mutableStateOf("Overview") }
+    var range by remember { mutableStateOf("1Y") }
+    var basis by remember { mutableStateOf("CONSOLIDATED") }
+    var annual by remember { mutableStateOf(true) }
+    var history by remember(symbol) { mutableStateOf<List<HistoryPoint>>(emptyList()) }
+    var fundamentals by remember(symbol) { mutableStateOf<FundamentalsView?>(null) }
+    var holding by remember(symbol) { mutableStateOf<ShareholdingView?>(null) }
+    var technicals by remember(symbol) { mutableStateOf<TechnicalsView?>(null) }
+    var fundamentalsKey by remember(symbol) { mutableStateOf<String?>(null) }
+    var fundamentalsError by remember(symbol) { mutableStateOf<String?>(null) }
+    var technicalsError by remember(symbol) { mutableStateOf<String?>(null) }
+    var loadedFundamentals by remember(symbol) { mutableStateOf(mapOf<String, Pair<FundamentalsView, ShareholdingView>>()) }
+    var watched by remember { mutableStateOf(watch.contains("STOCK", symbol)) }
     var aboutExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(symbol) {
-        loading = true
+    val days = when (range) {
+        "1M" -> 31
+        "6M" -> 186
+        "5Y" -> 365 * 5
+        "10Y" -> 365 * 10
+        else -> 365
+    }
+
+    LaunchedEffect(symbol, range) {
+        loading = detail == null
         error = null
-        aboutExpanded = false
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
-                repo.stockDetail(store.load(), symbol)
+                data.overviewWithHistory(store.load(), symbol, days)
             }
         }
         loading = false
         result.fold(
             onSuccess = {
-                detail = it
-                if (it == null) error = "No market data for $symbol"
+                detail = it.detail
+                prev = it.previous
+                history = it.history
+                if (it.detail == null) error = "No market data for $symbol"
             },
-            onFailure = {
-                error = PostgresPooler.formatThrowable(it)
-                detail = null
-            },
+            onFailure = { error = PostgresPooler.formatThrowable(it) },
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-            }
+    LaunchedEffect(symbol, basis, annual, tab, detail != null) {
+        if (tab != "Fundamentals" || detail == null) return@LaunchedEffect
+        val key = "$symbol|$basis|$annual"
+        val cached = loadedFundamentals[key]
+        if (cached != null) {
+            fundamentals = cached.first
+            holding = cached.second
+            fundamentalsKey = key
+            fundamentalsError = null
+            return@LaunchedEffect
+        }
+        fundamentalsError = null
+        if (fundamentalsKey != key) {
+            fundamentals = null
+            holding = null
+        }
+        val result = withContext(Dispatchers.IO) {
+            runCatching { data.fundamentals(store.load(), symbol, basis, annual) }
+        }
+        result.fold(
+            onSuccess = {
+                loadedFundamentals = loadedFundamentals + (key to it)
+                fundamentals = it.first
+                holding = it.second
+                fundamentalsKey = key
+            },
+            onFailure = { fundamentalsError = PostgresPooler.formatThrowable(it) },
+        )
+    }
+
+    LaunchedEffect(symbol, tab, detail != null) {
+        if (tab != "Technicals" || detail == null || technicals != null) return@LaunchedEffect
+        technicalsError = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching { data.technicals(store.load(), symbol) }
+        }
+        result.fold(
+            onSuccess = { technicals = it },
+            onFailure = { technicalsError = PostgresPooler.formatThrowable(it) },
+        )
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            Text(symbol.uppercase(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(
-                symbol.uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 2.dp),
+                if (watched) "★ Watching" else "☆ Watch",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 12.dp).clickable {
+                    watch.toggle(WatchItem("STOCK", symbol.uppercase(), symbol.uppercase()))
+                    watched = watch.contains("STOCK", symbol)
+                },
             )
         }
-
         when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            error != null -> Text(
-                error!!,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(contentPad),
-            )
+            loading && detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error != null && detail == null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             detail != null -> {
                 val d = detail!!
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = contentPad, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                val change = dayChangePercent(d.close, prev)
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        Text(
-                            d.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val meta = listOfNotNull(d.exchange, d.sector, d.industry, d.marketCapClass)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                meta,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                        Text(listOfNotNull(d.exchange, d.sector, d.industry).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            Text(formatStockPrice(d.close), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            ChangePill(change)
                         }
+                        Text("Price as of ${formatAsOf(d.asOf).ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item {
-                        Text(
-                            formatStockPrice(d.close),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            "As of ${formatAsOf(d.asOf).ifBlank { "—" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    item { Section("Snapshot") }
-                    item {
-                        MetricGrid(
-                            listOf(
-                                "Volume" to formatVolume(d.volume),
-                                "52W high" to formatStockPrice(d.high52w),
-                                "52W low" to formatStockPrice(d.low52w),
-                                "Market cap" to formatLargeMoney(d.marketCap),
-                                "P/E" to formatRatio(d.pe),
-                                "P/B" to formatRatio(d.pb),
-                                "Div yield" to formatPercent(d.dividendYield),
-                                "ROE" to formatPercent(d.roe),
-                                "ROCE" to formatPercent(d.roce),
-                                "Book value" to formatStockPrice(d.bookValue),
-                            ),
-                        )
-                        if (!d.metricsAsOf.isNullOrBlank()) {
-                            Text(
-                                "Metrics as of ${formatAsOf(d.metricsAsOf)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                    }
-                    if (!d.isin.isNullOrBlank()) {
-                        item { Section("Identifiers") }
+                    item { ChipRow(listOf("Overview", "Fundamentals", "Technicals"), tab) { tab = it } }
+                    if (tab == "Overview") {
+                        item { ChipRow(listOf("1M", "6M", "1Y", "5Y", "10Y"), range) { range = it } }
+                        item { LineChart(history.map { it.value.toFloat() }) }
                         item {
-                            MetricGrid(listOf("ISIN" to d.isin))
+                            StatGrid(
+                                listOf(
+                                    "52W high" to formatStockPrice(d.high52w),
+                                    "52W low" to formatStockPrice(d.low52w),
+                                    "Market cap" to formatLargeMoney(d.marketCap),
+                                    "P/E" to formatRatio(d.pe),
+                                    "P/B" to formatRatio(d.pb),
+                                    "Div yield" to formatPercentPoints(d.dividendYield),
+                                ),
+                            )
+                        }
+                        if (!d.summary.isNullOrBlank()) {
+                            item { SectionTitle("About") }
+                            item {
+                                Text(d.summary.trim(), maxLines = if (aboutExpanded) Int.MAX_VALUE else 4)
+                                Text(if (aboutExpanded) "Show less" else "Read more", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { aboutExpanded = !aboutExpanded })
+                            }
                         }
                     }
-                    if (!d.summary.isNullOrBlank()) {
-                        item { Section("About") }
+                    if (tab == "Fundamentals") {
                         item {
-                            val summary = d.summary.trim()
-                            Text(
-                                summary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = if (aboutExpanded) Int.MAX_VALUE else 4,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1.25f)) {
+                                    Segmented(
+                                        listOf("Consolidated", "Standalone"),
+                                        if (basis == "STANDALONE") "Standalone" else "Consolidated",
+                                    ) { basis = if (it == "Standalone") "STANDALONE" else "CONSOLIDATED" }
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    Segmented(listOf("Annual", "Quarterly"), if (annual) "Annual" else "Quarterly") {
+                                        annual = it == "Annual"
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            FundamentalsContent(
+                                detail = d,
+                                fundamentals = fundamentals,
+                                holding = holding,
+                                annual = annual,
+                                basisLabel = if (basis == "STANDALONE") "Standalone" else "Consolidated",
+                                error = fundamentalsError,
                             )
-                            Text(
-                                if (aboutExpanded) "Show less" else "Read more",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .clickable { aboutExpanded = !aboutExpanded },
+                        }
+                    }
+                    if (tab == "Technicals") {
+                        item {
+                            TechnicalsContent(
+                                detail = d,
+                                technicals = technicals,
+                                error = technicalsError,
+                                onOpenStock = onOpenStock,
                             )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Section(title: String) {
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
-private fun MetricGrid(rows: List<Pair<String, String>>) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        rows.chunked(2).forEach { pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                pair.forEach { (label, value) ->
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            value,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (pair.size == 1) {
-                    Box(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-private fun formatRatio(value: BigDecimal?): String =
-    if (value == null) "—" else formatIndexLevel(value)
-
-private fun formatPercent(value: BigDecimal?): String {
-    if (value == null) return "—"
-    return "${formatIndexLevel(value)}%"
-}
-
-private fun formatVolume(value: Long?): String {
-    if (value == null) return "—"
-    return NumberFormat.getIntegerInstance(Locale.US).format(value)
-}
-
-private fun formatLargeMoney(value: BigDecimal?): String {
-    if (value == null) return "—"
-    val abs = value.abs()
-    val crore = BigDecimal("10000000")
-    val lakh = BigDecimal("100000")
-    return when {
-        abs >= crore -> "₹${formatIndexLevel(value.divide(crore))} Cr"
-        abs >= lakh -> "₹${formatIndexLevel(value.divide(lakh))} L"
-        else -> formatStockPrice(value)
     }
 }

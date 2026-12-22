@@ -5,9 +5,11 @@ Lightweight Kotlin + Jetpack Compose client (`minSdk = 24`).
 ## What this app does
 
 - Setup: paste a **restricted session pooler URL** (market SELECT-only role), encryption secret, `VAULT_USER_ID`, optional Groq key
-- Portfolio: decrypt the single vault document on device
-- Market: read-only index / quote SELECTs (no sync jobs)
-- Agent: optional Groq chat with a local `skill.md`
+- Home, Explore, Portfolio, Watchlist, and Learn tabs for daily research
+- Portfolio: decrypt the single vault document on device; figures stay cost basis
+- Market: read-only stock, fund, index, history, fundamentals, technicals, and screener SELECTs
+- Local watchlist plus a small cache of the last successful screens for offline viewing
+- Learn: bundled glossary and optional Groq chat with a local `skill.md`
 
 ## What this app does **not** do
 

@@ -6,7 +6,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
@@ -14,12 +16,27 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Cool paper / ink — finance desk, not cream/terracotta AI default.
-private val Ink = Color(0xFF101820)
-private val Slate = Color(0xFF3A4654)
-private val Mist = Color(0xFFEEF1F4)
-private val Paper = Color(0xFFF7F8FA)
-private val Pine = Color(0xFF0F5C4C)
+private val Ink = Color(0xFF10211C)
+private val Slate = Color(0xFF3D524B)
+private val Mist = Color(0xFFF3F6F4)
+private val Paper = Color(0xFFFFFFFF)
+private val Pine = Color(0xFF0C6B52)
+
+val UpGreen = Color(0xFF0B8F5A)
+val DownRed = Color(0xFFD23B3B)
+val UpWash = Color(0xFFE5F7EE)
+val DownWash = Color(0xFFFDECEC)
+
+data class MarketColors(
+    val up: Color,
+    val down: Color,
+    val upWash: Color,
+    val downWash: Color,
+)
+
+val LocalMarketColors = staticCompositionLocalOf {
+    MarketColors(UpGreen, DownRed, UpWash, DownWash)
+}
 
 private val LightColors = lightColorScheme(
     primary = Pine,
@@ -31,7 +48,9 @@ private val LightColors = lightColorScheme(
     onBackground = Ink,
     onSurface = Ink,
     onSurfaceVariant = Slate,
-    outline = Color(0xFFC5CDD6),
+    outline = Color(0xFFE4ECE8),
+    primaryContainer = Color(0xFFE7F6EF),
+    onPrimaryContainer = Pine,
 )
 
 private val DarkColors = darkColorScheme(
@@ -54,15 +73,14 @@ private fun appTypography(compact: Boolean): Typography {
             headlineSmall = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                letterSpacing = (-0.2).sp,
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                letterSpacing = (-0.3).sp,
             ),
             titleMedium = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                letterSpacing = 0.4.sp,
+                fontSize = 14.sp,
             ),
             bodyLarge = TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -79,7 +97,6 @@ private fun appTypography(compact: Boolean): Typography {
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Normal,
                 fontSize = 11.sp,
-                color = Slate,
             ),
             labelLarge = TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -92,15 +109,14 @@ private fun appTypography(compact: Boolean): Typography {
             headlineSmall = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.2).sp,
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
+                letterSpacing = (-0.4).sp,
             ),
             titleMedium = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
-                letterSpacing = 0.6.sp,
             ),
             bodyLarge = TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -117,7 +133,6 @@ private fun appTypography(compact: Boolean): Typography {
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
-                color = Slate,
             ),
             labelLarge = TextStyle(
                 fontFamily = FontFamily.SansSerif,
@@ -137,9 +152,16 @@ fun WealthOrbitTheme(
     val typography = remember(widthDp) {
         appTypography(compact = widthDp < COMPACT_WIDTH_DP)
     }
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = typography,
-        content = content,
-    )
+    val market = if (darkTheme) {
+        MarketColors(Color(0xFF6BC4B0), Color(0xFFFF8A80), Color(0xFF16352C), Color(0xFF3A1C1C))
+    } else {
+        MarketColors(UpGreen, DownRed, UpWash, DownWash)
+    }
+    CompositionLocalProvider(LocalMarketColors provides market) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = typography,
+            content = content,
+        )
+    }
 }
