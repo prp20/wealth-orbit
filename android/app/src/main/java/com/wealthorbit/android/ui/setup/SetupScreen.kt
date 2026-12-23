@@ -69,10 +69,11 @@ fun SetupScreen(onConfigured: () -> Unit) {
         OutlinedButton(onClick = { importLauncher.launch("application/json") }, modifier = Modifier.fillMaxWidth()) {
             Text("Import setup file")
         }
-        OutlinedTextField(poolerUrl, { poolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted pooler URL") }, singleLine = true)
-        OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Portfolio encryption secret") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(vaultUserId, { vaultUserId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Vault user ID") }, singleLine = true)
-        OutlinedTextField(groqKey, { groqKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Groq API key · optional") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        val fieldShape = com.wealthorbit.android.ui.theme.OrbitShapes.large
+        OutlinedTextField(poolerUrl, { poolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted pooler URL") }, singleLine = true, shape = fieldShape)
+        OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Portfolio encryption secret") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, shape = fieldShape)
+        OutlinedTextField(vaultUserId, { vaultUserId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Vault user ID") }, singleLine = true, shape = fieldShape)
+        OutlinedTextField(groqKey, { groqKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Groq API key · optional") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, shape = fieldShape)
         notice?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(

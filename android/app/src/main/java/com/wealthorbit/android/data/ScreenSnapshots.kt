@@ -14,6 +14,7 @@ data class CachedQuote(
     val value: String,
     val change: String? = null,
     val kind: String = "STOCK",
+    val spark: List<Float> = emptyList(),
 )
 
 @Serializable
@@ -23,6 +24,12 @@ data class HomeSnapshot(
     val chips: List<String> = emptyList(),
     val indexes: List<CachedQuote> = emptyList(),
     val watchlist: List<CachedQuote> = emptyList(),
+    val movers: List<CachedQuote> = emptyList(),
+    val fundsInvested: String? = null,
+    val stocksInvested: String? = null,
+    val otherInvested: String? = null,
+    val monthSpend: String? = null,
+    val monthIncome: String? = null,
 )
 
 @Serializable
@@ -35,6 +42,9 @@ data class CachedHolding(
     val invested: String,
     val kind: String,
     val externalId: String,
+    val amount: String? = null,
+    val current: String = "",
+    val currentAmount: String? = null,
 )
 
 @Serializable
@@ -42,6 +52,7 @@ data class PortfolioSnapshot(
     val invested: String,
     val chips: List<String> = emptyList(),
     val holdings: List<CachedHolding> = emptyList(),
+    val current: String = "",
 )
 
 fun encodeHome(snapshot: HomeSnapshot): String = json.encodeToString(snapshot)

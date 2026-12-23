@@ -21,6 +21,22 @@ export default function VaultSettingsPage() {
     enabled: vault.isSuccess,
   });
 
+  const pull = useMutation({
+    mutationFn: api.vaultPullIntoSqlite,
+    onSuccess: (data) => {
+      setError(null);
+      setMessage(
+        `Pulled vault version ${data.vault.version} into SQLite (${data.holdings_count} holdings, ${data.transactions_count} transactions).`,
+      );
+      queryClient.invalidateQueries({ queryKey: ['vault'] });
+      queryClient.invalidateQueries({ queryKey: ['vault-summary'] });
+    },
+    onError: (err: Error) => {
+      setMessage(null);
+      setError(err.message);
+    },
+  });
+
   const push = useMutation({
     mutationFn: api.vaultPushFromSqlite,
     onSuccess: (data) => {
@@ -79,9 +95,25 @@ export default function VaultSettingsPage() {
             transactions (schema {summary.data.schema_version}).
           </p>
         )}
+        {vault.data && (
+          <p className="subtitle">
+            If the phone wrote trades, pull the vault into SQLite before pushing from this PC. Remote version{' '}
+            {vault.data.version}.
+          </p>
+        )}
         {summary.error && vault.isSuccess && (
           <div className="empty">{(summary.error as Error).message}</div>
         )}
+      </section>
+
+      <section className="panel">
+        <h2>Pull vault into SQLite</h2>
+        <p className="subtitle">
+          Import phone-written vault trades into the local ledger so a later PC push cannot overwrite them.
+        </p>
+        <button type="button" onClick={() => pull.mutate()} disabled={pull.isPending}>
+          {pull.isPending ? 'Pulling…' : 'Pull vault into SQLite'}
+        </button>
       </section>
 
       <section className="panel">

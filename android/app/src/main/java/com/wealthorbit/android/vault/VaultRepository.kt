@@ -23,8 +23,10 @@ data class HoldingView(
     val assetName: String,
     val quantity: String,
     val investedAmount: String,
+    val currentValue: String = "",
     val assetType: String = "",
     val externalId: String = "",
+    val folio: String = "",
 )
 
 data class TransactionView(

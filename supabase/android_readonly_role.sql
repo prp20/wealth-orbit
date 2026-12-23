@@ -21,9 +21,8 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA market_data FROM
 
 GRANT USAGE ON SCHEMA public TO wealth_orbit_android;
 GRANT SELECT ON TABLE public.portfolio_vault TO wealth_orbit_android;
-
--- Optional: allow phone to update ciphertext (still no DELETE / reset)
--- GRANT INSERT, UPDATE ON TABLE public.portfolio_vault TO wealth_orbit_android;
+GRANT INSERT, UPDATE ON TABLE public.portfolio_vault TO wealth_orbit_android;
+-- Still no DELETE / reset.
 
 -- Then in Supabase dashboard / connection strings, build a Session pooler URI
 -- using user wealth_orbit_android and paste into Android setup.

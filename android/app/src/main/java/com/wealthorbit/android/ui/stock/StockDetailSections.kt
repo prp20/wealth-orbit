@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,18 +53,14 @@ import java.util.Locale
 
 @Composable
 fun SectionLoading(label: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.height(22.dp), strokeWidth = 2.dp)
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(
             label,
-            modifier = Modifier.padding(start = 10.dp),
+            modifier = Modifier.padding(bottom = 6.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        com.wealthorbit.android.ui.components.SkeletonList(rows = 4)
     }
 }
 
@@ -143,8 +138,8 @@ private fun StatementCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(com.wealthorbit.android.ui.theme.OrbitShapes.large)
+            .background(com.wealthorbit.android.ui.theme.LocalOrbitColors.current.groupedSurface)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
@@ -253,8 +248,8 @@ private fun ShareholdingCard(holding: ShareholdingView) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(com.wealthorbit.android.ui.theme.OrbitShapes.large)
+            .background(com.wealthorbit.android.ui.theme.LocalOrbitColors.current.groupedSurface)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -350,9 +345,9 @@ fun TechnicalsContent(
 
     if (technicals.peers.isNotEmpty()) {
         SectionTitle("Peers")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            technicals.peers.forEach { peer ->
-                PeerRow(peer, onOpenStock)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            technicals.peers.forEachIndexed { index, peer ->
+                PeerRow(peer, onOpenStock, index, technicals.peers.size)
             }
         }
     }
@@ -363,8 +358,8 @@ private fun IndicatorCard(rows: List<IndicatorValue>, close: BigDecimal?, moving
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(com.wealthorbit.android.ui.theme.OrbitShapes.large)
+            .background(com.wealthorbit.android.ui.theme.LocalOrbitColors.current.groupedSurface)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         rows.forEachIndexed { index, row ->
@@ -401,13 +396,15 @@ private fun IndicatorCard(rows: List<IndicatorValue>, close: BigDecimal?, moving
 }
 
 @Composable
-private fun PeerRow(peer: PricedQuote, onOpenStock: (String) -> Unit) {
+private fun PeerRow(peer: PricedQuote, onOpenStock: (String) -> Unit, index: Int, count: Int) {
     QuoteCard(
         title = peer.id,
         subtitle = peer.name,
         value = formatStockPrice(peer.price),
         change = peer.changePercent,
         onClick = { onOpenStock(peer.id) },
+        groupIndex = index,
+        groupCount = count,
     )
 }
 
@@ -417,8 +414,8 @@ private fun EmptyCard(message: String) {
         message,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(com.wealthorbit.android.ui.theme.OrbitShapes.large)
+            .background(com.wealthorbit.android.ui.theme.LocalOrbitColors.current.groupedSurface)
             .padding(14.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

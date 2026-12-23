@@ -401,6 +401,7 @@ export const api = {
   vaultGet: () => get<VaultMeta>('/vault'),
   vaultPullSummary: () => get<VaultSummary>('/vault/pull-summary'),
   vaultPushFromSqlite: () => postJson<VaultPushResult>('/vault/push-from-sqlite', {}),
+  vaultPullIntoSqlite: () => postJson<VaultPushResult>('/vault/pull-into-sqlite', {}),
   vaultReset: (confirm: string) => postJson<VaultResetResult>('/vault/reset', { confirm }),
   glossaryChat: (message: string) =>
     postJson<GlossaryChatResult>('/glossary/chat', { message }, 'Could not reach the glossary service'),

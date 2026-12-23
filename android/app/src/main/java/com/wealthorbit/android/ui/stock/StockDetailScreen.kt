@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +40,14 @@ import com.wealthorbit.android.market.TechnicalsView
 import com.wealthorbit.android.ui.components.ChangePill
 import com.wealthorbit.android.ui.components.ChipRow
 import com.wealthorbit.android.ui.components.LineChart
+import com.wealthorbit.android.ui.components.OrbitCard
 import com.wealthorbit.android.ui.components.SectionTitle
 import com.wealthorbit.android.ui.components.Segmented
+import com.wealthorbit.android.ui.components.SkeletonScreen
 import com.wealthorbit.android.ui.components.StatGrid
+import com.wealthorbit.android.ui.components.TonalAction
+import com.wealthorbit.android.ui.components.sharedStockSymbol
+import com.wealthorbit.android.ui.theme.LocalNumberStyles
 import com.wealthorbit.android.ui.dayChangePercent
 import com.wealthorbit.android.ui.formatAsOf
 import com.wealthorbit.android.ui.formatLargeMoney
@@ -152,37 +156,43 @@ fun StockDetailScreen(symbol: String, onBack: () -> Unit, onOpenStock: (String) 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text(symbol.uppercase(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(
+            Text(symbol.uppercase(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).sharedStockSymbol(symbol))
+            TonalAction(
                 if (watched) "★ Watching" else "☆ Watch",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 12.dp).clickable {
-                    watch.toggle(WatchItem("STOCK", symbol.uppercase(), symbol.uppercase()))
-                    watched = watch.contains("STOCK", symbol)
-                },
-            )
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                watch.toggle(WatchItem("STOCK", symbol.uppercase(), symbol.uppercase()))
+                watched = watch.contains("STOCK", symbol)
+            }
         }
         when {
-            loading && detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loading && detail == null -> SkeletonScreen(includeHero = true)
             error != null && detail == null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             detail != null -> {
                 val d = detail!!
                 val change = dayChangePercent(d.close, prev)
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                        Text(listOfNotNull(d.exchange, d.sector, d.industry).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                            Text(formatStockPrice(d.close), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            ChangePill(change)
+                        OrbitCard {
+                            Text(d.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(listOfNotNull(d.exchange, d.sector, d.industry).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                Text(formatStockPrice(d.close), style = LocalNumberStyles.current.hero)
+                                ChangePill(change)
+                            }
+                            Text("Price as of ${formatAsOf(d.asOf).ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (tab == "Overview") {
+                                Box(Modifier.padding(top = 10.dp)) {
+                                    LineChart(history.map { it.value.toFloat() }, height = 196.dp, emphasized = true)
+                                }
+                                Box(Modifier.padding(top = 8.dp)) {
+                                    ChipRow(listOf("1M", "6M", "1Y", "5Y", "10Y"), range) { range = it }
+                                }
+                            }
                         }
-                        Text("Price as of ${formatAsOf(d.asOf).ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item { ChipRow(listOf("Overview", "Fundamentals", "Technicals"), tab) { tab = it } }
+                    item { Segmented(listOf("Overview", "Fundamentals", "Technicals"), tab) { tab = it } }
                     if (tab == "Overview") {
-                        item { ChipRow(listOf("1M", "6M", "1Y", "5Y", "10Y"), range) { range = it } }
-                        item { LineChart(history.map { it.value.toFloat() }) }
                         item {
                             StatGrid(
                                 listOf(
@@ -205,17 +215,13 @@ fun StockDetailScreen(symbol: String, onBack: () -> Unit, onOpenStock: (String) 
                     }
                     if (tab == "Fundamentals") {
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.weight(1.25f)) {
-                                    Segmented(
-                                        listOf("Consolidated", "Standalone"),
-                                        if (basis == "STANDALONE") "Standalone" else "Consolidated",
-                                    ) { basis = if (it == "Standalone") "STANDALONE" else "CONSOLIDATED" }
-                                }
-                                Box(Modifier.weight(1f)) {
-                                    Segmented(listOf("Annual", "Quarterly"), if (annual) "Annual" else "Quarterly") {
-                                        annual = it == "Annual"
-                                    }
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Segmented(
+                                    listOf("Consolidated", "Standalone"),
+                                    if (basis == "STANDALONE") "Standalone" else "Consolidated",
+                                ) { basis = if (it == "Standalone") "STANDALONE" else "CONSOLIDATED" }
+                                Segmented(listOf("Annual", "Quarterly"), if (annual) "Annual" else "Quarterly") {
+                                    annual = it == "Annual"
                                 }
                             }
                         }

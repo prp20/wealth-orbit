@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -99,7 +98,7 @@ fun AgentScreen() {
         ) {
             Text(if (loading) "Asking Groq…" else "Ask")
         }
-        if (loading) CircularProgressIndicator()
+        if (loading) com.wealthorbit.android.ui.components.SkeletonList(rows = 2)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         answer?.let {
             Text("Answer", style = MaterialTheme.typography.titleMedium)

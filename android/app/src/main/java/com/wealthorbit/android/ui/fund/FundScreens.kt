@@ -10,14 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,9 +35,16 @@ import com.wealthorbit.android.market.HistoryPoint
 import com.wealthorbit.android.market.MarketCatalog
 import com.wealthorbit.android.ui.components.ChipRow
 import com.wealthorbit.android.ui.components.LineChart
+import com.wealthorbit.android.ui.components.OrbitCard
 import com.wealthorbit.android.ui.components.QuoteCard
+import com.wealthorbit.android.ui.components.ScreenHeader
+import com.wealthorbit.android.ui.components.SearchPill
 import com.wealthorbit.android.ui.components.SectionTitle
+import com.wealthorbit.android.ui.components.Segmented
+import com.wealthorbit.android.ui.components.SkeletonScreen
 import com.wealthorbit.android.ui.components.StatGrid
+import com.wealthorbit.android.ui.components.TonalAction
+import com.wealthorbit.android.ui.theme.LocalNumberStyles
 import com.wealthorbit.android.ui.formatAsOf
 import com.wealthorbit.android.ui.formatFractionPercent
 import com.wealthorbit.android.ui.formatLargeMoney
@@ -95,36 +96,38 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Fund", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(
+        ScreenHeader(title = "Fund", onBack = onBack) {
+            TonalAction(
                 if (watched) "★ Watching" else "☆ Watch",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 12.dp).clickable {
-                    watch.toggle(WatchItem("FUND", schemeCode, detail?.name ?: schemeCode))
-                    watched = watch.contains("FUND", schemeCode)
-                },
-            )
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                watch.toggle(WatchItem("FUND", schemeCode, detail?.name ?: schemeCode))
+                watched = watch.contains("FUND", schemeCode)
+            }
         }
         when {
-            loading && detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loading && detail == null -> SkeletonScreen(includeHero = true)
             error != null && detail == null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             detail != null -> {
                 val d = detail!!
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text(d.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
-                        Text(listOfNotNull(d.amc, d.category, d.plan, d.option).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatStockPrice(d.nav), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                        Text("NAV as of ${formatAsOf(d.asOf).ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OrbitCard {
+                            Text(d.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                            Text(listOfNotNull(d.amc, d.category, d.plan, d.option).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatStockPrice(d.nav), style = LocalNumberStyles.current.hero, modifier = Modifier.padding(top = 8.dp))
+                            Text("NAV as of ${formatAsOf(d.asOf).ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (tab == "Overview" || tab == "Performance") {
+                                Box(Modifier.padding(top = 10.dp)) {
+                                    LineChart(history.map { it.value.toFloat() }, height = 180.dp, emphasized = true)
+                                }
+                                Box(Modifier.padding(top = 8.dp)) {
+                                    ChipRow(listOf("1M", "1Y", "3Y", "5Y"), range) { range = it }
+                                }
+                            }
+                        }
                     }
-                    item { ChipRow(listOf("Overview", "Performance", "Risk", "Holdings"), tab) { tab = it } }
-                    if (tab == "Overview" || tab == "Performance") {
-                        item { ChipRow(listOf("1M", "1Y", "3Y", "5Y"), range) { range = it } }
-                        item { LineChart(history.map { it.value.toFloat() }) }
-                    }
+                    item { Segmented(listOf("Overview", "Performance", "Risk", "Holdings"), tab) { tab = it } }
                     if (tab != "Holdings") {
                         item {
                             StatGrid(
@@ -140,8 +143,15 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
                     }
                     if (tab == "Holdings") {
                         if (holdings.isEmpty()) item { Text("No stored portfolio disclosure for this fund.") }
-                        items(holdings, key = { it.name }) { line ->
-                            QuoteCard(line.name, line.sector, formatStoredPercent(line.weightPct))
+                        itemsIndexed(holdings, key = { _, it -> it.name }) { index, line ->
+                            QuoteCard(
+                                line.name,
+                                line.sector,
+                                formatStoredPercent(line.weightPct),
+                                groupIndex = index,
+                                groupCount = holdings.size,
+                            )
+                            if (index < holdings.lastIndex) Box(Modifier.padding(top = 2.dp))
                         }
                     }
                     item {
@@ -190,18 +200,15 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Compare", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
-        OutlinedTextField(leftQuery, { leftQuery = it; left = null }, label = { Text("First fund") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        ScreenHeader(title = "Compare", onBack = onBack)
+        SearchPill(leftQuery, { leftQuery = it; left = null }, "First fund")
         leftHits.take(3).forEach { hit ->
             Text(hit.name, modifier = Modifier.clickable {
                 leftQuery = hit.schemeCode
                 leftHits = emptyList()
             }.padding(4.dp))
         }
-        OutlinedTextField(rightQuery, { rightQuery = it; right = null }, label = { Text("Second fund") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        SearchPill(rightQuery, { rightQuery = it; right = null }, "Second fund")
         rightHits.take(3).forEach { hit ->
             Text(hit.name, modifier = Modifier.clickable {
                 rightQuery = hit.schemeCode
@@ -224,16 +231,20 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
     }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (left != null && right != null) {
-            CompareRow("", left!!.name.take(16), right!!.name.take(16))
-            CompareRow("NAV", formatStockPrice(left!!.nav), formatStockPrice(right!!.nav))
-            CompareRow("1Y return", formatFractionPercent(left!!.return1y), formatFractionPercent(right!!.return1y))
-            CompareRow("3Y return", formatFractionPercent(left!!.return3y), formatFractionPercent(right!!.return3y))
-            CompareRow("Expense", formatStoredPercent(left!!.expenseRatio), formatStoredPercent(right!!.expenseRatio))
-            CompareRow("AUM", formatLargeMoney(left!!.aum), formatLargeMoney(right!!.aum))
-            CompareRow("Volatility", formatFractionPercent(left!!.volatility), formatFractionPercent(right!!.volatility))
+            OrbitCard {
+                CompareRow("", left!!.name.take(16), right!!.name.take(16))
+                CompareRow("NAV", formatStockPrice(left!!.nav), formatStockPrice(right!!.nav))
+                CompareRow("1Y return", formatFractionPercent(left!!.return1y), formatFractionPercent(right!!.return1y))
+                CompareRow("3Y return", formatFractionPercent(left!!.return3y), formatFractionPercent(right!!.return3y))
+                CompareRow("Expense", formatStoredPercent(left!!.expenseRatio), formatStoredPercent(right!!.expenseRatio))
+                CompareRow("AUM", formatLargeMoney(left!!.aum), formatLargeMoney(right!!.aum))
+                CompareRow("Volatility", formatFractionPercent(left!!.volatility), formatFractionPercent(right!!.volatility))
+            }
             SectionTitle("Holdings overlap")
-            Text("Shared holdings $overlap")
-            Text("From the latest stored portfolio disclosures.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OrbitCard {
+                Text(overlap, style = LocalNumberStyles.current.large)
+                Text("Shared holdings from the latest stored portfolio disclosures.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -241,8 +252,8 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
 @Composable
 private fun CompareRow(label: String, left: String, right: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, modifier = Modifier.weight(1.1f), fontWeight = FontWeight.Bold)
-        Text(left, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
-        Text(right, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        Text(label, modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(left, modifier = Modifier.weight(1f), style = LocalNumberStyles.current.medium, maxLines = 1)
+        Text(right, modifier = Modifier.weight(1f), style = LocalNumberStyles.current.medium, maxLines = 1)
     }
 }

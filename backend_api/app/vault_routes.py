@@ -28,8 +28,9 @@ from backend.vault.repository import (  # noqa: E402
     reset_vault,
     vault_user_id,
 )
-from backend.vault.schema import snapshot_to_json  # noqa: E402
+from backend.vault.schema import json_to_snapshot, snapshot_to_json  # noqa: E402
 from backend.vault.sqlite_export import export_portfolio_from_sqlite  # noqa: E402
+from backend.vault.sqlite_import import import_snapshot_into_sqlite  # noqa: E402
 
 router = APIRouter(prefix="/vault", tags=["vault"])
 
@@ -135,6 +136,49 @@ async def push_from_sqlite(
         )
     except VaultConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "ok": True,
+        "vault": _row_payload(row),
+        "holdings_count": len(snap.holdings),
+        "transactions_count": len(snap.transactions),
+    }
+
+
+@router.post("/pull-into-sqlite")
+async def pull_into_sqlite(
+    user: User = Depends(current_user),
+    session: Session = Depends(portfolio_session),
+):
+    """Decrypt the remote vault and replace the local SQLite ledger."""
+    try:
+        secret = encryption_secret()
+        uid = vault_user_id()
+        row = get_vault(uid)
+    except VaultConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if row is None:
+        raise HTTPException(status_code=404, detail="Vault not found")
+    try:
+        plain = decrypt_snapshot(
+            row.ciphertext,
+            secret=secret,
+            user_id=uid,
+            vault_generation=row.vault_generation,
+        )
+        snap = json_to_snapshot(plain)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Decrypt failed; check PORTFOLIO_ENCRYPTION_SECRET") from exc
+
+    portfolio = session.scalar(select(Portfolio).where(Portfolio.user_id == user.user_id))
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Local portfolio not found")
+
+    sqlite_url = portfolio_url().replace("sqlite://", "sqlite+aiosqlite://")
+    engine = create_async_engine(sqlite_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as async_session:
+        await import_snapshot_into_sqlite(async_session, portfolio.portfolio_id, snap)
+    await engine.dispose()
     return {
         "ok": True,
         "vault": _row_payload(row),

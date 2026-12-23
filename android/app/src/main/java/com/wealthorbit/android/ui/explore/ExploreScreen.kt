@@ -1,7 +1,6 @@
 package com.wealthorbit.android.ui.explore
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,20 +27,32 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.db.PostgresPooler
 import com.wealthorbit.android.market.FundSummary
 import com.wealthorbit.android.market.MarketCatalog
 import com.wealthorbit.android.market.PricedQuote
+import com.wealthorbit.android.market.SparklineCatalog
+import com.wealthorbit.android.ui.components.ChangePill
 import com.wealthorbit.android.ui.components.ChipRow
+import com.wealthorbit.android.ui.components.OrbitRefresh
 import com.wealthorbit.android.ui.components.QuoteCard
+import com.wealthorbit.android.ui.components.ScreenHeader
+import com.wealthorbit.android.ui.components.SearchPill
 import com.wealthorbit.android.ui.components.SectionTitle
 import com.wealthorbit.android.ui.components.Segmented
+import com.wealthorbit.android.ui.components.SkeletonScreen
 import com.wealthorbit.android.ui.components.StatusBanner
+import com.wealthorbit.android.ui.components.TonalAction
+import com.wealthorbit.android.ui.components.pressScale
 import com.wealthorbit.android.ui.formatFractionPercent
 import com.wealthorbit.android.ui.formatIndexLevel
 import com.wealthorbit.android.ui.formatStockPrice
+import com.wealthorbit.android.ui.theme.LocalNumberStyles
+import com.wealthorbit.android.ui.theme.LocalOrbitColors
+import com.wealthorbit.android.ui.theme.OrbitShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +68,7 @@ fun ExploreScreen(
     val context = LocalContext.current
     val store = remember { PoolerConfigStore(context) }
     val catalog = remember { MarketCatalog() }
+    val sparks = remember { SparklineCatalog() }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Stocks") }
     var query by remember { mutableStateOf("") }
@@ -72,6 +81,9 @@ fun ExploreScreen(
     var indexes by remember { mutableStateOf<List<PricedQuote>>(emptyList()) }
     var gainer by remember { mutableStateOf<PricedQuote?>(null) }
     var loser by remember { mutableStateOf<PricedQuote?>(null) }
+    var stockSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
+    var fundSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
+    var indexSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
 
     fun refresh() {
         scope.launch {
@@ -83,8 +95,8 @@ fun ExploreScreen(
                     val cfg = store.load()
                     Triple(
                         catalog.stockQuotes(cfg, query, 60),
-                        catalog.funds(cfg, query, collection, 40),
-                        catalog.indexQuotes(cfg, 20) to runCatching { catalog.topMovers(cfg, 1) }.getOrNull(),
+                        runCatching { catalog.funds(cfg, query, collection, 40) }.getOrDefault(emptyList()),
+                        catalog.indexQuotes(cfg, 20) to runCatching { catalog.topMovers(cfg, 1) }.getOrDefault(emptyList<PricedQuote>() to emptyList()),
                     )
                 }
             }
@@ -96,6 +108,21 @@ fun ExploreScreen(
                     indexes = idxMovers.first
                     gainer = idxMovers.second?.first?.firstOrNull()
                     loser = idxMovers.second?.second?.firstOrNull()
+                    val extra = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val cfg = store.load()
+                            Triple(
+                                runCatching { sparks.stocks(cfg, (s.map { it.id } + listOfNotNull(gainer?.id, loser?.id)).distinct()) }.getOrDefault(emptyMap()),
+                                runCatching { sparks.funds(cfg, f.map { it.schemeCode }) }.getOrDefault(emptyMap()),
+                                runCatching { sparks.indexes(cfg, idxMovers.first.map { it.id }) }.getOrDefault(emptyMap()),
+                            )
+                        }.getOrNull()
+                    }
+                    if (extra != null) {
+                        stockSparks = extra.first
+                        fundSparks = extra.second
+                        indexSparks = extra.third
+                    }
                 },
                 onFailure = { error = PostgresPooler.formatThrowable(it) },
             )
@@ -114,87 +141,120 @@ fun ExploreScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Explore", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                if (tab == "Funds") "Compare" else "Screener",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { if (tab == "Funds") onOpenCompare() else onOpenScreener() },
-            )
+        ScreenHeader(title = "Explore", subtitle = "Stocks, funds, and indexes") {
+            TonalAction(if (tab == "Funds") "Compare" else "Screener") {
+                if (tab == "Funds") onOpenCompare() else onOpenScreener()
+            }
         }
         Segmented(listOf("Stocks", "Funds", "Indexes"), tab) {
             tab = it
             chip = "All"
             collection = ""
         }
-        OutlinedTextField(
+        SearchPill(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            singleLine = true,
-            placeholder = { Text(if (tab == "Funds") "Fund name or scheme code" else "Symbol or company") },
+            placeholder = if (tab == "Funds") "Fund name or scheme code" else "Symbol or company",
+            modifier = Modifier.padding(vertical = 8.dp),
         )
         when {
-            loading && stocks.isEmpty() && funds.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loading && stocks.isEmpty() && funds.isEmpty() -> SkeletonScreen(includeHero = false)
             error != null && stocks.isEmpty() && funds.isEmpty() -> StatusBanner(error!!, warning = true)
-            tab == "Stocks" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                item { SectionTitle("Top movers", "Today") }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOfNotNull(gainer, loser).forEach { mover ->
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).clickable { onOpenStock(mover.id) }.padding(10.dp),
-                            ) {
-                                Text(mover.id, fontWeight = FontWeight.Bold)
-                                Text(formatStockPrice(mover.price), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                                Text(com.wealthorbit.android.ui.formatSignedPercent(mover.changePercent), color = MaterialTheme.colorScheme.primary)
+            tab == "Stocks" -> OrbitRefresh(refreshing = loading, onRefresh = { refresh() }) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                    item { SectionTitle("Top movers", "Today") }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOfNotNull(gainer, loser).forEach { mover ->
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(OrbitShapes.large)
+                                        .background(LocalOrbitColors.current.groupedSurface)
+                                        .pressScale { onOpenStock(mover.id) }
+                                        .padding(12.dp),
+                                ) {
+                                    Text(mover.id, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(formatStockPrice(mover.price), style = LocalNumberStyles.current.medium, modifier = Modifier.padding(top = 6.dp))
+                                    Box(Modifier.padding(top = 6.dp)) {
+                                        ChangePill(mover.changePercent)
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                item { ChipRow(listOf("All", "Large cap", "IT", "Banks"), chip) { chip = it } }
-                items(filteredStocks, key = { it.id }) { row ->
-                    QuoteCard(row.id, row.subtitle.ifBlank { row.name }, formatStockPrice(row.price), row.changePercent, onClick = { onOpenStock(row.id) })
+                    item { Box(Modifier.padding(top = 12.dp)) { ChipRow(listOf("All", "Large cap", "IT", "Banks"), chip) { chip = it } } }
+                    itemsIndexed(filteredStocks, key = { _, it -> it.id }) { index, row ->
+                        QuoteCard(
+                            row.id,
+                            row.subtitle.ifBlank { row.name },
+                            formatStockPrice(row.price),
+                            row.changePercent,
+                            onClick = { onOpenStock(row.id) },
+                            sparkline = stockSparks[row.id.uppercase()].orEmpty(),
+                            groupIndex = index,
+                            groupCount = filteredStocks.size,
+                            sharedSymbol = row.id,
+                        )
+                        if (index < filteredStocks.lastIndex) Box(Modifier.padding(top = 2.dp))
+                    }
                 }
             }
-            tab == "Funds" -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                item { SectionTitle("Collections") }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CollectionTile("Index funds", "Low cost · Nifty trackers", listOf(Color(0xFF0C6B52), Color(0xFF1AA978)), Modifier.weight(1f)) {
-                                collection = "Index"; chip = "Index funds"
+            tab == "Funds" -> OrbitRefresh(refreshing = loading, onRefresh = { refresh() }) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                    item { SectionTitle("Collections") }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CollectionTile("Index funds", "Low cost · Nifty trackers", listOf(Color(0xFF0C6B52), Color(0xFF1AA978)), Modifier.weight(1f)) {
+                                    collection = "Index"; chip = "Index funds"
+                                }
+                                CollectionTile("Flexi cap", "One fund, many caps", listOf(Color(0xFF1D4E89), Color(0xFF3D7EC4)), Modifier.weight(1f)) {
+                                    collection = "Flexi"; chip = "Flexi cap"
+                                }
                             }
-                            CollectionTile("Flexi cap", "One fund, many caps", listOf(Color(0xFF1D4E89), Color(0xFF3D7EC4)), Modifier.weight(1f)) {
-                                collection = "Flexi"; chip = "Flexi cap"
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CollectionTile("Small cap", "Higher risk, longer view", listOf(Color(0xFF8A4B12), Color(0xFFD0893A)), Modifier.weight(1f)) {
-                                collection = "Small"; chip = "Small cap"
-                            }
-                            CollectionTile("Debt", "Steadier, lower return", listOf(Color(0xFF3D3558), Color(0xFF6B5B95)), Modifier.weight(1f)) {
-                                collection = "Debt"; chip = "Debt"
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CollectionTile("Small cap", "Higher risk, longer view", listOf(Color(0xFF8A4B12), Color(0xFFD0893A)), Modifier.weight(1f)) {
+                                    collection = "Small"; chip = "Small cap"
+                                }
+                                CollectionTile("Debt", "Steadier, lower return", listOf(Color(0xFF3D3558), Color(0xFF6B5B95)), Modifier.weight(1f)) {
+                                    collection = "Debt"; chip = "Debt"
+                                }
                             }
                         }
                     }
-                }
-                item { SectionTitle(if (collection.isBlank()) "Popular funds" else chip) }
-                items(funds, key = { it.schemeCode }) { fund ->
-                    QuoteCard(
-                        fund.name,
-                        "${fund.plan} · ${fund.category}",
-                        formatStockPrice(fund.nav),
-                        meta = "1Y ${formatFractionPercent(fund.return1y)}",
-                        onClick = { onOpenFund(fund.schemeCode) },
-                    )
+                    item { SectionTitle(if (collection.isBlank()) "Popular funds" else chip) }
+                    itemsIndexed(funds, key = { _, it -> it.schemeCode }) { index, fund ->
+                        QuoteCard(
+                            fund.name,
+                            "${fund.plan} · ${fund.category}",
+                            formatStockPrice(fund.nav),
+                            meta = "1Y ${formatFractionPercent(fund.return1y)}",
+                            onClick = { onOpenFund(fund.schemeCode) },
+                            sparkline = fundSparks[fund.schemeCode].orEmpty(),
+                            groupIndex = index,
+                            groupCount = funds.size,
+                        )
+                        if (index < funds.lastIndex) Box(Modifier.padding(top = 2.dp))
+                    }
                 }
             }
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                item { SectionTitle("Indexes", "Open", onOpenIndexes) }
-                items(indexes, key = { it.id }) { row ->
-                    QuoteCard(row.name, row.asOf, formatIndexLevel(row.price), row.changePercent, onClick = onOpenIndexes)
+            else -> OrbitRefresh(refreshing = loading, onRefresh = { refresh() }) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                    item { SectionTitle("Indexes", "Open", onOpenIndexes) }
+                    itemsIndexed(indexes, key = { _, it -> it.id }) { index, row ->
+                        QuoteCard(
+                            row.name,
+                            row.asOf,
+                            formatIndexLevel(row.price),
+                            row.changePercent,
+                            onClick = onOpenIndexes,
+                            sparkline = indexSparks[row.id].orEmpty(),
+                            groupIndex = index,
+                            groupCount = indexes.size,
+                        )
+                        if (index < indexes.lastIndex) Box(Modifier.padding(top = 2.dp))
+                    }
                 }
             }
         }
@@ -205,12 +265,12 @@ fun ExploreScreen(
 private fun CollectionTile(title: String, subtitle: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(OrbitShapes.large)
             .background(Brush.linearGradient(colors))
-            .clickable(onClick = onClick)
+            .pressScale(onClick)
             .padding(12.dp),
     ) {
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(title, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
         Text(subtitle, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
     }
 }

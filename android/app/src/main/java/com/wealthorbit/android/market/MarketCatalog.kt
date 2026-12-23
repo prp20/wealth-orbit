@@ -707,6 +707,41 @@ class MarketCatalog {
         }
     }
 
+    fun symbolsForIsins(config: AppConfig, isins: List<String>): Map<String, String> {
+        val keys = isins.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+        if (keys.isEmpty()) return emptyMap()
+        PostgresPooler.open(config.poolerUrl).use { conn ->
+            conn.prepareStatement(
+                """
+                SELECT isin, trading_symbol
+                FROM market_data.stock_reference
+                WHERE is_active = TRUE AND UPPER(isin) = ANY (?)
+                """.trimIndent(),
+            ).use { stmt ->
+                stmt.setArray(1, conn.createArrayOf("text", keys.toTypedArray()))
+                stmt.executeQuery().use { rs ->
+                    val found = mutableMapOf<String, String>()
+                    while (rs.next()) {
+                        val isin = rs.getString("isin")?.uppercase().orEmpty()
+                        val symbol = rs.getString("trading_symbol").orEmpty()
+                        if (isin.isNotBlank() && symbol.isNotBlank()) found[isin] = symbol
+                    }
+                    return found
+                }
+            }
+        }
+    }
+
+    fun schemeCodesForNames(config: AppConfig, names: List<String>): Map<String, String> {
+        val found = mutableMapOf<String, String>()
+        names.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { name ->
+            val hits = runCatching { funds(config, query = name, limit = 8) }.getOrDefault(emptyList())
+            val match = hits.firstOrNull { it.name.equals(name, true) } ?: hits.firstOrNull()
+            if (match != null) found[name] = match.schemeCode
+        }
+        return found
+    }
+
     private fun history(config: AppConfig, sql: String, id: String, days: Int): List<HistoryPoint> {
         PostgresPooler.open(config.poolerUrl).use { conn ->
             conn.prepareStatement(sql).use { stmt ->

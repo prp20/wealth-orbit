@@ -8,11 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +28,14 @@ import com.wealthorbit.android.market.HistoryPoint
 import com.wealthorbit.android.market.MarketCatalog
 import com.wealthorbit.android.market.PricedQuote
 import com.wealthorbit.android.market.ScreenHit
+import com.wealthorbit.android.market.SparklineCatalog
 import com.wealthorbit.android.ui.components.ChipRow
 import com.wealthorbit.android.ui.components.LineChart
+import com.wealthorbit.android.ui.components.OrbitCard
 import com.wealthorbit.android.ui.components.QuoteCard
+import com.wealthorbit.android.ui.components.ScreenHeader
 import com.wealthorbit.android.ui.components.SectionTitle
+import com.wealthorbit.android.ui.components.SkeletonList
 import com.wealthorbit.android.ui.formatIndexLevel
 import com.wealthorbit.android.ui.formatPercentPoints
 import com.wealthorbit.android.ui.formatRatio
@@ -53,8 +53,12 @@ fun ScreenerScreen(onBack: () -> Unit, onOpenStock: (String) -> Unit) {
     var preset by remember { mutableStateOf("Quality value") }
     var hits by remember { mutableStateOf<List<ScreenHit>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var sparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
+    val sparkCatalog = remember { SparklineCatalog() }
 
     LaunchedEffect(preset) {
+        loading = true
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val cfg = store.load()
@@ -65,14 +69,21 @@ fun ScreenerScreen(onBack: () -> Unit, onOpenStock: (String) -> Unit) {
                 }
             }
         }
-        result.fold(onSuccess = { hits = it; error = null }, onFailure = { error = PostgresPooler.formatThrowable(it) })
+        loading = false
+        result.fold(
+            onSuccess = {
+                hits = it
+                error = null
+                sparks = withContext(Dispatchers.IO) {
+                    runCatching { sparkCatalog.stocks(store.load(), it.map { hit -> hit.symbol }) }.getOrDefault(emptyMap())
+                }
+            },
+            onFailure = { error = PostgresPooler.formatThrowable(it) },
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Screener", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(title = "Screener", onBack = onBack)
         Column(Modifier.padding(horizontal = 16.dp)) {
             ChipRow(listOf("Quality value", "GARP", "Dividend"), preset) { preset = it }
             Text(
@@ -87,14 +98,25 @@ fun ScreenerScreen(onBack: () -> Unit, onOpenStock: (String) -> Unit) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text("${hits.size} matches", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(hits, key = { it.symbol }) { hit ->
+        LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            if (loading && hits.isEmpty()) item { SkeletonList(rows = 5) }
+            itemsIndexed(hits, key = { _, it -> it.symbol }) { index, hit ->
                 val meta = if (preset == "Dividend") {
                     "P/E ${formatRatio(hit.pe)} · Yield ${formatPercentPoints(hit.roe)}"
                 } else {
                     "P/E ${formatRatio(hit.pe)} · ROE ${formatStoredPercent(hit.roe)}"
                 }
-                QuoteCard(hit.symbol, meta, formatStockPrice(hit.price), onClick = { onOpenStock(hit.symbol) })
+                QuoteCard(
+                    hit.symbol,
+                    meta,
+                    formatStockPrice(hit.price),
+                    onClick = { onOpenStock(hit.symbol) },
+                    sparkline = sparks[hit.symbol.uppercase()].orEmpty(),
+                    groupIndex = index,
+                    groupCount = hits.size,
+                    sharedSymbol = hit.symbol,
+                )
+                if (index < hits.lastIndex) androidx.compose.foundation.layout.Box(Modifier.padding(top = 2.dp))
             }
         }
     }
@@ -110,13 +132,20 @@ fun IndexesScreen(onBack: () -> Unit) {
     var history by remember { mutableStateOf<List<HistoryPoint>>(emptyList()) }
     var filter by remember { mutableStateOf("Broad") }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var sparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
+    val sparkCatalog = remember { SparklineCatalog() }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) { runCatching { catalog.indexQuotes(store.load(), 30) } }
+        loading = false
         result.fold(
             onSuccess = {
                 rows = it
                 selected = it.firstOrNull()
+                sparks = withContext(Dispatchers.IO) {
+                    runCatching { sparkCatalog.indexes(store.load(), it.map { row -> row.id }) }.getOrDefault(emptyMap())
+                }
             },
             onFailure = { error = PostgresPooler.formatThrowable(it) },
         )
@@ -132,20 +161,35 @@ fun IndexesScreen(onBack: () -> Unit) {
     }.ifEmpty { rows }
 
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-            Text("Indexes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(title = "Indexes", onBack = onBack)
         Column(Modifier.padding(horizontal = 16.dp)) {
             ChipRow(listOf("Broad", "Sector"), filter) { filter = it }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown, key = { it.id }) { row ->
-                QuoteCard(row.name, row.asOf, formatIndexLevel(row.price), row.changePercent, onClick = { selected = row })
+        LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            item {
+                OrbitCard {
+                    Text("${selected?.name ?: "Index"} · 1Y", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.layout.Box(Modifier.padding(top = 8.dp)) {
+                        LineChart(history.map { it.value.toFloat() }, height = 180.dp, emphasized = true)
+                    }
+                }
             }
-            item { SectionTitle("${selected?.name ?: "Index"} · 1Y") }
-            item { LineChart(history.map { it.value.toFloat() }) }
+            item { SectionTitle("Indexes") }
+            if (loading && rows.isEmpty()) item { SkeletonList(rows = 5) }
+            itemsIndexed(shown, key = { _, it -> it.id }) { index, row ->
+                QuoteCard(
+                    row.name,
+                    row.asOf,
+                    formatIndexLevel(row.price),
+                    row.changePercent,
+                    onClick = { selected = row },
+                    sparkline = sparks[row.id].orEmpty(),
+                    groupIndex = index,
+                    groupCount = shown.size,
+                )
+                if (index < shown.lastIndex) androidx.compose.foundation.layout.Box(Modifier.padding(top = 2.dp))
+            }
         }
     }
 }
