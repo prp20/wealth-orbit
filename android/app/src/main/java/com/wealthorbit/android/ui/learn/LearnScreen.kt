@@ -142,7 +142,7 @@ fun LearnScreen() {
                     SuggestionChip(prompt) { query = prompt }
                 }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 item {
                     ChatBubble(
                         mine = false,
@@ -163,7 +163,7 @@ fun LearnScreen() {
             }
         } else {
             Text(
-                "When you ask a question, your decrypted portfolio, the stored market data needed to answer it, and the local skill.md are sent to Groq over HTTPS. Educational explanations only.",
+                "Questions can use the portfolio and market data stored on this phone. Answers are educational only.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

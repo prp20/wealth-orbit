@@ -250,16 +250,17 @@ fun PortfolioScreen(
                                 h.name,
                                 if (amountsHidden) prettyHoldingKind(h.subtitle) else prettyHoldingSubtitle(h.subtitle),
                                 if (amountsHidden) "••••" else h.current.ifBlank { h.invested },
-                                meta = if (amountsHidden) "Hidden" else holdingMeta(h, data),
+                                meta = if (amountsHidden) null else holdingMeta(h, data),
                                 onClick = {
                                     when (h.kind) {
                                         "STOCK" -> if (h.externalId.isNotBlank() && !h.externalId.startsWith("INE") && !h.externalId.startsWith("INF")) onOpenStock(h.externalId)
-                                        "MUTUAL_FUND" -> if (h.externalId.isNotBlank()) onOpenFund(h.externalId)
+                                        "MUTUAL_FUND" -> onOpenFund(h.externalId.ifBlank { h.name })
                                     }
                                 },
                                 groupIndex = index,
                                 groupCount = holdings.size,
                                 sharedSymbol = if (h.kind == "STOCK" && h.externalId.isNotBlank() && !h.externalId.startsWith("INE") && !h.externalId.startsWith("INF")) h.externalId else null,
+                                titleMaxLines = if (h.kind == "MUTUAL_FUND") 2 else 1,
                             )
                             if (index < holdings.lastIndex) Box(Modifier.padding(top = 2.dp))
                         }
@@ -377,11 +378,13 @@ fun TransactionsScreen(onBack: () -> Unit) {
     var amountsHidden by remember { mutableStateOf(true) }
     var rows by remember { mutableStateOf(emptyList<com.wealthorbit.android.vault.TransactionView>()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
             runCatching { repo.loadDecrypted(store.load())?.transactions.orEmpty() }
         }
+        loading = false
         result.fold(onSuccess = { rows = it }, onFailure = { error = PostgresPooler.formatThrowable(it) })
     }
 
@@ -407,7 +410,12 @@ fun TransactionsScreen(onBack: () -> Unit) {
             ChipRow(listOf("All", "Buy", "Sell"), filter) { filter = it }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp)) {
+        if (loading) {
+            com.wealthorbit.android.ui.components.SkeletonScreen(includeHero = false)
+        } else LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            if (shown.isEmpty() && error == null) {
+                item { Text("No trades in this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             grouped.forEach { (month, monthItems) ->
                 item { SectionTitle(month.ifBlank { "Unknown date" }) }
                 itemsIndexed(monthItems, key = { _, tx -> tx.date + tx.assetName + tx.amount + tx.type }) { index, tx ->
@@ -415,9 +423,9 @@ fun TransactionsScreen(onBack: () -> Unit) {
                         tx.assetName,
                         if (amountsHidden) "${tx.type} · ${tx.date}" else "${tx.type} · ${tx.date} · ${tx.quantity} @ ${tx.price}",
                         if (amountsHidden) "••••" else formatStockPrice(runCatching { BigDecimal(tx.amount) }.getOrNull()),
-                        meta = tx.type,
                         groupIndex = index,
                         groupCount = monthItems.size,
+                        titleMaxLines = 2,
                     )
                     if (index < monthItems.lastIndex) Box(Modifier.padding(top = 2.dp))
                 }

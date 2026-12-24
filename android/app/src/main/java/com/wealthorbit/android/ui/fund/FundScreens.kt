@@ -49,7 +49,11 @@ import com.wealthorbit.android.ui.formatAsOf
 import com.wealthorbit.android.ui.formatFractionPercent
 import com.wealthorbit.android.ui.formatLargeMoney
 import com.wealthorbit.android.ui.formatStockPrice
+import com.wealthorbit.android.ui.friendlyMarketError
 import com.wealthorbit.android.ui.formatStoredPercent
+import com.wealthorbit.android.data.ImportedHoldingsStore
+import com.wealthorbit.android.vault.HoldingView
+import com.wealthorbit.android.vault.VaultRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -59,9 +63,11 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
     val store = remember { PoolerConfigStore(context) }
     val catalog = remember { MarketCatalog() }
     val watch = remember { WatchlistStore(context) }
+    val vault = remember { VaultRepository() }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<FundDetail?>(null) }
+    var held by remember { mutableStateOf<HoldingView?>(null) }
     var history by remember { mutableStateOf<List<HistoryPoint>>(emptyList()) }
     var holdings by remember { mutableStateOf<List<FundHoldingLine>>(emptyList()) }
     var tab by remember { mutableStateOf("Overview") }
@@ -76,22 +82,45 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
 
     LaunchedEffect(schemeCode, range) {
         loading = detail == null
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
+        val loaded = withContext(Dispatchers.IO) {
+            val holding = runCatching {
+                if (!store.isConfigured()) return@runCatching null
+                val cfg = store.load()
+                vault.loadDecrypted(cfg)?.holdings?.firstOrNull {
+                    it.assetType == "MUTUAL_FUND" && (
+                        it.externalId.equals(schemeCode, true) || it.assetName.equals(schemeCode, true)
+                    )
+                } ?: ImportedHoldingsStore(context).load().funds.firstOrNull {
+                    it.externalId.equals(schemeCode, true) || it.name.equals(schemeCode, true) || it.isin.equals(schemeCode, true)
+                }?.let {
+                    HoldingView(
+                        assetName = it.name,
+                        quantity = it.quantity,
+                        investedAmount = it.investedAmount,
+                        currentValue = it.currentValue,
+                        assetType = "MUTUAL_FUND",
+                        externalId = it.externalId,
+                        folio = it.folio,
+                    )
+                }
+            }.getOrNull()
+            val catalogResult = runCatching {
                 if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                 val cfg = store.load()
                 Triple(catalog.fundDetail(cfg, schemeCode), catalog.fundHistory(cfg, schemeCode, days), catalog.fundHoldings(cfg, schemeCode))
             }
+            holding to catalogResult
         }
+        held = loaded.first
         loading = false
-        result.fold(
+        loaded.second.fold(
             onSuccess = {
                 detail = it.first
                 history = it.second
                 holdings = it.third
-                if (it.first == null) error = "No stored data for $schemeCode"
+                error = if (it.first == null) "No stored data for $schemeCode" else null
             },
-            onFailure = { error = PostgresPooler.formatThrowable(it) },
+            onFailure = { error = friendlyMarketError(PostgresPooler.formatThrowable(it)) },
         )
     }
 
@@ -101,13 +130,34 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
                 if (watched) "★ Watching" else "☆ Watch",
                 modifier = Modifier.padding(end = 12.dp),
             ) {
-                watch.toggle(WatchItem("FUND", schemeCode, detail?.name ?: schemeCode))
+                watch.toggle(WatchItem("FUND", schemeCode, detail?.name ?: held?.assetName ?: schemeCode))
                 watched = watch.contains("FUND", schemeCode)
             }
         }
         when {
             loading && detail == null -> SkeletonScreen(includeHero = true)
-            error != null && detail == null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            error != null && detail == null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OrbitCard {
+                    Text(held?.assetName ?: schemeCode, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your holding", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (held != null) {
+                        Text("Current value", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+                        Text("••••", style = LocalNumberStyles.current.hero)
+                        Box(Modifier.padding(top = 12.dp)) {
+                            StatGrid(
+                                listOf(
+                                    "Quantity" to "••••",
+                                    "Invested" to "••••",
+                                    "Folio" to held!!.folio.ifBlank { "—" },
+                                    "Type" to "Mutual fund",
+                                ),
+                            )
+                        }
+                        Text("Amounts stay hidden until you reveal them in Portfolio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+                Text(error!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             detail != null -> {
                 val d = detail!!
                 LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,16 +226,23 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var leftHits by remember { mutableStateOf<List<FundSummary>>(emptyList()) }
     var rightHits by remember { mutableStateOf<List<FundSummary>>(emptyList()) }
+    var catalogMissing by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { catalog.funds(store.load(), limit = 1) }
+        }
+        catalogMissing = result.isFailure
+    }
     LaunchedEffect(leftQuery) {
-        if (leftQuery.length >= 2) {
+        if (leftQuery.length >= 2 && !catalogMissing) {
             leftHits = withContext(Dispatchers.IO) {
                 runCatching { catalog.funds(store.load(), leftQuery, limit = 6) }.getOrDefault(emptyList())
             }
         }
     }
     LaunchedEffect(rightQuery) {
-        if (rightQuery.length >= 2) {
+        if (rightQuery.length >= 2 && !catalogMissing) {
             rightHits = withContext(Dispatchers.IO) {
                 runCatching { catalog.funds(store.load(), rightQuery, limit = 6) }.getOrDefault(emptyList())
             }
@@ -201,6 +258,13 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ScreenHeader(title = "Compare", onBack = onBack)
+        Text(
+            if (catalogMissing) "Fund catalog is not available on this connection, so compare cannot look up NAVs or overlap."
+            else "Search two funds to compare NAV, returns, cost, and holdings overlap.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!catalogMissing) {
         SearchPill(leftQuery, { leftQuery = it; left = null }, "First fund")
         leftHits.take(3).forEach { hit ->
             Text(hit.name, modifier = Modifier.clickable {
@@ -215,15 +279,16 @@ fun CompareFundsScreen(initialLeft: String?, onBack: () -> Unit) {
                 rightHits = emptyList()
             }.padding(4.dp))
         }
+        }
     LaunchedEffect(leftQuery) {
-        if (leftQuery.isBlank()) {
+        if (leftQuery.isBlank() || catalogMissing) {
             left = null
         } else {
             left = withContext(Dispatchers.IO) { runCatching { catalog.fundDetail(store.load(), leftQuery) }.getOrNull() }
         }
     }
     LaunchedEffect(rightQuery) {
-        if (rightQuery.isBlank()) {
+        if (rightQuery.isBlank() || catalogMissing) {
             right = null
         } else {
             right = withContext(Dispatchers.IO) { runCatching { catalog.fundDetail(store.load(), rightQuery) }.getOrNull() }

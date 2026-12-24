@@ -102,7 +102,7 @@ fun ScreenerScreen(onBack: () -> Unit, onOpenStock: (String) -> Unit) {
             if (loading && hits.isEmpty()) item { SkeletonList(rows = 5) }
             itemsIndexed(hits, key = { _, it -> it.symbol }) { index, hit ->
                 val meta = if (preset == "Dividend") {
-                    "P/E ${formatRatio(hit.pe)} · Yield ${formatPercentPoints(hit.roe)}"
+                    "Yield ${formatPercentPoints(hit.roe)}"
                 } else {
                     "P/E ${formatRatio(hit.pe)} · ROE ${formatStoredPercent(hit.roe)}"
                 }
@@ -155,10 +155,14 @@ fun IndexesScreen(onBack: () -> Unit) {
         history = withContext(Dispatchers.IO) { runCatching { catalog.indexHistory(store.load(), code, 365) }.getOrDefault(emptyList()) }
     }
 
-    val shown = rows.filter {
-        val sector = it.name.contains("Bank", true) || it.name.contains("IT", true) || it.id.contains("BANK", true)
-        if (filter == "Sector") sector else !sector || filter == "Broad" && (it.id.contains("NIFTY") || it.id.contains("SENSEX") || it.name.contains("Nifty", true) || it.name.contains("Sensex", true) || !sector)
+    val shown = rows.filter { row ->
+        if (filter == "Sector") !isBroadIndex(row) else isBroadIndex(row)
     }.ifEmpty { rows }
+    LaunchedEffect(filter, shown.map { it.id }) {
+        if (shown.isNotEmpty() && shown.none { it.id == selected?.id }) {
+            selected = shown.first()
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(title = "Indexes", onBack = onBack)
@@ -171,7 +175,11 @@ fun IndexesScreen(onBack: () -> Unit) {
                 OrbitCard {
                     Text("${selected?.name ?: "Index"} · 1Y", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     androidx.compose.foundation.layout.Box(Modifier.padding(top = 8.dp)) {
-                        LineChart(history.map { it.value.toFloat() }, height = 180.dp, emphasized = true)
+                        if (history.size < 2) {
+                            Text("Loading 1Y chart…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 72.dp))
+                        } else {
+                            LineChart(history.map { it.value.toFloat() }, height = 180.dp, emphasized = true)
+                        }
                     }
                 }
             }
@@ -192,4 +200,14 @@ fun IndexesScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+private fun isBroadIndex(row: PricedQuote): Boolean {
+    val blob = "${row.id} ${row.name}".uppercase()
+    val broad = listOf(
+        "NIFTY 50", "NIFTY50", "NIFTY 100", "NIFTY100", "NIFTY 200", "NIFTY200",
+        "NIFTY 500", "NIFTY500", "NEXT 50", "NEXT50", "SENSEX", "MIDCAP", "MID CAP",
+        "SMALLCAP", "SMALL CAP", "MICROCAP", "TOTAL MARKET",
+    )
+    return broad.any { blob.contains(it) }
 }

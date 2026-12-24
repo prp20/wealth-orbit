@@ -38,6 +38,7 @@ object SmsInbox {
     fun ingest(store: MoneyStore, messages: List<InboxSms>): Int {
         val snapshot = store.load()
         val known = snapshot.transactions.map { it.smsHash }.filter { it.isNotBlank() }.toSet() + snapshot.ignoredHashes
+        val history = snapshot.transactions.map { it.toTxn() }
         var added = 0
         messages.forEach { sms ->
             val hash = SmsParser.hash(sms.sender, sms.timestamp, sms.body)
@@ -47,24 +48,27 @@ object SmsInbox {
                 Instant.ofEpochMilli(sms.timestamp).atZone(ZoneId.systemDefault()).toLocalDate().toString()
             }
             store.upsert(
-                MoneyTxn(
-                    id = UUID.randomUUID().toString(),
-                    date = date,
-                    amount = parsed.amount,
-                    direction = parsed.direction,
-                    category = parsed.category,
-                    source = "sms",
-                    status = "PENDING",
-                    transfer = parsed.category == "transfer",
-                    account = parsed.accountHint,
-                    merchant = parsed.merchant,
-                    note = sms.sender,
-                    smsHash = hash,
-                    pendingBody = sms.body,
-                    needsDetails = parsed.needsDetails,
-                    isBill = parsed.isBill,
-                    isInvestment = parsed.isInvestment,
-                    dueDate = parsed.dueDate,
+                SpendRecall.apply(
+                    MoneyTxn(
+                        id = UUID.randomUUID().toString(),
+                        date = date,
+                        amount = parsed.amount,
+                        direction = parsed.direction,
+                        category = parsed.category,
+                        source = "sms",
+                        status = "PENDING",
+                        transfer = parsed.category == "transfer",
+                        account = parsed.accountHint,
+                        merchant = parsed.merchant,
+                        note = sms.sender,
+                        smsHash = hash,
+                        pendingBody = sms.body,
+                        needsDetails = parsed.needsDetails,
+                        isBill = parsed.isBill,
+                        isInvestment = parsed.isInvestment,
+                        dueDate = parsed.dueDate,
+                    ),
+                    history,
                 ),
             )
             added += 1

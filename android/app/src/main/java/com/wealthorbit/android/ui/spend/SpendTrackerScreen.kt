@@ -5,19 +5,24 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -48,6 +53,7 @@ import com.wealthorbit.android.money.MoneyLedger
 import com.wealthorbit.android.money.MoneyStore
 import com.wealthorbit.android.money.MoneyTxn
 import com.wealthorbit.android.money.SmsInbox
+import com.wealthorbit.android.money.SpendRecall
 import com.wealthorbit.android.money.toTxn
 import com.wealthorbit.android.ui.components.AllocationBar
 import com.wealthorbit.android.ui.components.AllocationSlice
@@ -56,12 +62,14 @@ import com.wealthorbit.android.ui.components.HeroCard
 import com.wealthorbit.android.ui.components.OrbitCard
 import com.wealthorbit.android.ui.components.QuoteCard
 import com.wealthorbit.android.ui.components.ScreenHeader
+import com.wealthorbit.android.ui.components.SearchPill
 import com.wealthorbit.android.ui.components.SectionTitle
 import com.wealthorbit.android.ui.formatStockPrice
 import com.wealthorbit.android.vault.TradeDraft
 import com.wealthorbit.android.vault.VaultConflictException
 import com.wealthorbit.android.vault.VaultWriteStore
 import com.wealthorbit.android.vault.VaultWriter
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -110,11 +118,48 @@ fun SpendTrackerScreen() {
 
     fun reload() { snapshot = store.load() }
 
+    fun recallPending() {
+        val current = store.load()
+        val recalled = SpendRecall.applyPending(current.transactions.map { it.toTxn() })
+        recalled.filter { it.status == "PENDING" }.forEach { row ->
+            val before = current.transactions.firstOrNull { it.id == row.id }?.toTxn()
+            if (before != null && before != row) store.upsert(row)
+        }
+        reload()
+    }
+
+    fun importAxio(text: String) {
+        val added = store.importAxio(text).second
+        recallPending()
+        message = "Imported Axio on this phone · $added spends"
+    }
+
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    uris.map { uri ->
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = { texts ->
+                    val added = texts.sumOf { text -> store.importAxio(text).second }
+                    recallPending()
+                    message = "Imported Axio on this phone · $added spends"
+                },
+                onFailure = { message = it.message ?: "Could not import that Axio file" },
+            )
+        }
+    }
+
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { it }) {
             scope.launch {
                 val added = withContext(Dispatchers.IO) { SmsInbox.ingest(store, SmsInbox.read(context)) }
-                reload()
+                recallPending()
                 message = "Scanned SMS on this phone · $added new items for review"
             }
         } else {
@@ -129,7 +174,7 @@ fun SpendTrackerScreen() {
         } else {
             scope.launch {
                 val added = withContext(Dispatchers.IO) { SmsInbox.ingest(store, SmsInbox.read(context)) }
-                reload()
+                recallPending()
                 message = "Scanned SMS on this phone · $added new items for review"
             }
         }
@@ -138,16 +183,26 @@ fun SpendTrackerScreen() {
     LaunchedEffect(Unit) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
             withContext(Dispatchers.IO) { SmsInbox.ingest(store, SmsInbox.read(context)) }
-            reload()
+        }
+        val pendingImport = File(context.filesDir, "axio-import.csv")
+        if (pendingImport.isFile) {
+            val text = withContext(Dispatchers.IO) { pendingImport.readText() }
+            runCatching { importAxio(text) }
+            pendingImport.delete()
+        } else {
+            recallPending()
         }
     }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
-            title = "Spend analysis",
-            subtitle = "Month-wise · older months stay saved",
+            title = "Spend",
+            subtitle = "Month-wise analysis",
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
+            IconButton(onClick = { importer.launch(arrayOf("text/*", "text/csv", "application/csv", "*/*")) }) {
+                Icon(Icons.Outlined.FileUpload, contentDescription = "Import Axio CSV")
+            }
             IconButton(onClick = { hidden = !hidden }) {
                 Icon(if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = if (hidden) "Show amounts" else "Hide amounts")
             }
@@ -180,26 +235,37 @@ fun SpendTrackerScreen() {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Next month")
             }
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                HeroCard(
-                    monthLabel(selectedMonth),
-                    if (hidden) "••••" else formatStockPrice(totals.spend.toBigDecimal()),
-                    "Spend for this month only. Confirm SMS before they post.",
-                    hidden = hidden,
-                    onToggleHidden = { hidden = !hidden },
-                    secondaryLabel = "Income",
-                    secondaryAmount = if (hidden) "••••" else formatStockPrice(totals.income.toBigDecimal()),
-                )
-            }
-            item {
-                OrbitCard {
-                    Text("Transactional SMS only. OTPs and personal messages are ignored. Nothing posts until you confirm.", style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { scan() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Scan SMS") }
-                    if (message != null) Text(message!!, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            ChipRow(listOf("Analysis", "Inbox", "Ledger", "Accounts", "Budgets", "Bills"), tab) { tab = it }
+        }
+        val listState = rememberLazyListState()
+        LaunchedEffect(tab, selectedMonth) { listState.scrollToItem(0) }
+        LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if ((tab == "Analysis" || tab == "Ledger") && editing == null) {
+                item {
+                    HeroCard(
+                        "This month",
+                        if (hidden) "••••" else formatStockPrice(totals.spend.toBigDecimal()),
+                        "Posted spends for ${monthLabel(selectedMonth)}.",
+                        hidden = hidden,
+                        onToggleHidden = { hidden = !hidden },
+                        secondaryLabel = "Income",
+                        secondaryAmount = if (hidden) "••••" else formatStockPrice(totals.income.toBigDecimal()),
+                        compact = true,
+                    )
                 }
             }
-            item { ChipRow(listOf("Analysis", "Inbox", "Ledger", "Accounts", "Budgets", "Bills"), tab) { tab = it } }
+            if (tab == "Inbox" || message != null) {
+                item {
+                    OrbitCard {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("SMS stays on this phone.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                            Button(onClick = { scan() }) { Text("Scan SMS") }
+                        }
+                        if (message != null) Text(message!!, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
             if (editing != null) {
                 item { EditTxnCard(editing!!, onCancel = { editing = null; reload() }, onSave = { saved, invest ->
                     store.upsert(saved.copy(status = "POSTED", pendingBody = ""))
@@ -222,10 +288,10 @@ fun SpendTrackerScreen() {
                         }
                     }
                     editing = null
-                    reload()
+                    recallPending()
                 }) }
             }
-            when (tab) {
+            if (editing == null) when (tab) {
                 "Analysis" -> {
                     item { SectionTitle("Category spend") }
                     if (pending.isNotEmpty()) {
@@ -248,9 +314,11 @@ fun SpendTrackerScreen() {
                             }
                         }
                         itemsIndexed(categories, key = { _, it -> it.first }) { index, (category, amount) ->
+                            val totalSpend = totals.spend.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                            val pct = if (totalSpend == null) null else amount.toBigDecimal().multiply(java.math.BigDecimal(100)).divide(totalSpend, 0, java.math.RoundingMode.HALF_UP)
                             QuoteCard(
                                 category.replaceFirstChar { it.uppercase() },
-                                monthLabel(selectedMonth),
+                                if (pct == null) monthLabel(selectedMonth) else "$pct% of this month",
                                 if (hidden) "••••" else formatStockPrice(amount.toBigDecimal()),
                                 groupIndex = index,
                                 groupCount = categories.size,
@@ -261,7 +329,28 @@ fun SpendTrackerScreen() {
                 "Inbox" -> {
                     item { SectionTitle("Review inbox") }
                     if (otherPending > 0) {
-                        item { Text("$otherPending review items are in other months.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item {
+                            val nextPendingMonth = rows.filter { it.status == "PENDING" && !it.date.startsWith(selectedMonth) }
+                                .map { it.date.take(7) }
+                                .filter { it.length == 7 }
+                                .maxOrNull()
+                            OrbitCard(
+                                Modifier.clickable(enabled = nextPendingMonth != null) {
+                                    if (nextPendingMonth != null) month = nextPendingMonth
+                                },
+                            ) {
+                                Text(
+                                    "$otherPending review items are in other months.",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    "Open the latest of those months.",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
                     }
                     if (pending.isEmpty()) item { Text("No SMS waiting for review in ${monthLabel(selectedMonth)}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     itemsIndexed(pending, key = { _, it -> it.id }) { index, txn ->
@@ -270,14 +359,14 @@ fun SpendTrackerScreen() {
                             listOf(txn.category, txn.date, if (txn.needsDetails) "needs details" else txn.direction).joinToString(" · "),
                             if (hidden) "••••" else formatStockPrice(txn.amount.toBigDecimal()),
                             meta = if (txn.isInvestment) "Investment" else if (txn.isBill) "Bill" else "Review",
-                            onClick = { editing = txn },
+                            onClick = { editing = SpendRecall.apply(txn, rows) },
                             groupIndex = index,
                             groupCount = pending.size,
                         )
                     }
                 }
                 "Ledger" -> {
-                    item { OutlinedTextField(query, { query = it }, label = { Text("Search") }, modifier = Modifier.fillMaxWidth()) }
+                    item { SearchPill(query, { query = it }, "Search merchant or category") }
                     item { SectionTitle("Posted in ${monthLabel(selectedMonth)}") }
                     if (posted.isEmpty()) item { Text("No posted entries in ${monthLabel(selectedMonth)}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     itemsIndexed(posted, key = { _, it -> it.id }) { index, txn ->
@@ -305,16 +394,29 @@ fun SpendTrackerScreen() {
                             val budget = snapshot.budgets.firstOrNull { it.category == category }?.amount.orEmpty()
                             var draft by remember(category, budget) { mutableStateOf(budget) }
                             OrbitCard {
-                                Text(category.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall)
-                                OutlinedTextField(draft, { draft = it }, label = { Text("Monthly budget") }, modifier = Modifier.fillMaxWidth())
                                 val remaining = if (budget.isBlank()) null else MoneyLedger.budgetRemaining(budget, rows, selectedMonth, category)
-                                if (remaining != null) {
-                                    Text(
-                                        if (hidden) "Remaining hidden" else "Remaining ₹$remaining",
-                                        color = if ((remaining.toBigDecimalOrNull()?.signum() ?: 0) < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(category.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            when {
+                                                remaining == null -> "No budget set"
+                                                hidden -> "Remaining hidden"
+                                                else -> "Left ₹$remaining"
+                                            },
+                                            color = if ((remaining?.toBigDecimalOrNull()?.signum() ?: 0) < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        draft,
+                                        { draft = it },
+                                        placeholder = { Text("Amount") },
+                                        modifier = Modifier.width(112.dp),
+                                        singleLine = true,
                                     )
+                                    OutlinedButton(onClick = { store.saveBudget(category, draft); reload() }) { Text("Save") }
                                 }
-                                OutlinedButton(onClick = { store.saveBudget(category, draft); reload() }) { Text("Save budget") }
                             }
                         }
                     }
@@ -352,7 +454,14 @@ private fun EditTxnCard(
     var price by remember { mutableStateOf("") }
     var symbol by remember { mutableStateOf("") }
     OrbitCard {
-        Text(if (txn.status == "PENDING") "Review SMS" else "Edit entry", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                txn.source == "manual" && txn.amount.isBlank() -> "Add spend"
+                txn.status == "PENDING" -> "Review SMS"
+                else -> "Edit entry"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
         if (txn.pendingBody.isNotBlank()) Text(txn.pendingBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(merchant, { merchant = it }, label = { Text("Merchant") }, modifier = Modifier.fillMaxWidth())

@@ -2,7 +2,6 @@ package com.wealthorbit.android.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -11,11 +10,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,8 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -123,6 +122,7 @@ fun ChangePill(change: BigDecimal?) {
         style = LocalNumberStyles.current.small,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
+        softWrap = false,
         modifier = Modifier
             .clip(OrbitShapes.pill)
             .background(bg)
@@ -198,6 +198,7 @@ fun QuoteCard(
     groupIndex: Int? = null,
     groupCount: Int = 1,
     sharedSymbol: String? = null,
+    titleMaxLines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val grouped = groupIndex != null
@@ -223,7 +224,7 @@ fun QuoteCard(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.sharedStockSymbol(sharedSymbol),
                 )
@@ -240,8 +241,8 @@ fun QuoteCard(
             if (sparkline.size >= 2) {
                 Sparkline(sparkline, change = change)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(value, style = LocalNumberStyles.current.medium, maxLines = 1)
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.wrapContentWidth()) {
+                Text(value, style = LocalNumberStyles.current.medium, maxLines = 1, softWrap = false)
                 if (change != null) {
                     Spacer(Modifier.height(2.dp))
                     ChangePill(change)
@@ -283,6 +284,7 @@ fun HeroCard(
     onToggleHidden: (() -> Unit)? = null,
     secondaryLabel: String? = null,
     secondaryAmount: String? = null,
+    compact: Boolean = false,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val orbit = LocalOrbitColors.current
@@ -310,7 +312,7 @@ fun HeroCard(
                 style = Stroke(width = 2.dp.toPx()),
             )
         }
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = if (compact) 14.dp else 18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     label.uppercase(),
@@ -329,21 +331,51 @@ fun HeroCard(
                     }
                 }
             }
-            Text(
-                if (hidden) "••••••" else amount,
-                color = orbit.onHero,
-                style = LocalNumberStyles.current.hero,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (!secondaryAmount.isNullOrBlank()) {
+            if (compact && !secondaryAmount.isNullOrBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        if (hidden) "••••••" else amount,
+                        color = orbit.onHero,
+                        style = LocalNumberStyles.current.hero,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            secondaryLabel.orEmpty(),
+                            color = orbit.heroMuted,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Text(
+                            if (hidden) "••••" else secondaryAmount,
+                            color = orbit.onHero,
+                            style = LocalNumberStyles.current.large,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else {
                 Text(
-                    if (hidden) "${secondaryLabel ?: "Invested"}  ••••••" else "${secondaryLabel ?: "Invested"}  $secondaryAmount",
-                    color = orbit.heroMuted,
-                    style = LocalNumberStyles.current.large,
-                    modifier = Modifier.padding(top = 8.dp),
+                    if (hidden) "••••••" else amount,
+                    color = orbit.onHero,
+                    style = LocalNumberStyles.current.hero,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
+                if (!secondaryAmount.isNullOrBlank()) {
+                    Text(
+                        if (hidden) "${secondaryLabel ?: "Invested"}  ••••••" else "${secondaryLabel ?: "Invested"}  $secondaryAmount",
+                        color = orbit.heroMuted,
+                        style = LocalNumberStyles.current.large,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
             Text(
                 subtitle,
@@ -524,11 +556,7 @@ private fun ConnectedOption(
     onSelect: () -> Unit,
 ) {
     val outer = 18.dp
-    val inner by animateDpAsState(
-        targetValue = if (selected) outer else 4.dp,
-        animationSpec = OrbitMotion.spatial(),
-        label = "segment-corner",
-    )
+    val inner = 4.dp
     val start = if (index == 0) outer else inner
     val end = if (index == count - 1) outer else inner
     val shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
@@ -562,27 +590,45 @@ private fun ConnectedOption(
     }
 }
 
-/** Connected segmented control. Long option sets stay connected and scroll sideways. */
+/** Connected segmented control. Long option sets wrap onto the next line so every choice stays visible. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChipRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    val longSet = options.size > 4 || options.sumOf { it.length } > 28
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .then(if (longSet) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, option ->
-            ConnectedOption(
-                option = option,
-                selected = option == selected,
-                index = index,
-                count = options.size,
-                modifier = if (longSet) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f),
-                onSelect = { onSelect(option) },
-            )
+    val longSet = options.size >= 6 || options.sumOf { it.length } > 36
+    if (longSet) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = if (options.size >= 6) 3 else 4,
+        ) {
+            options.forEach { option ->
+                ConnectedOption(
+                    option = option,
+                    selected = option == selected,
+                    index = 0,
+                    count = 1,
+                    modifier = Modifier,
+                    onSelect = { onSelect(option) },
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEachIndexed { index, option ->
+                ConnectedOption(
+                    option = option,
+                    selected = option == selected,
+                    index = index,
+                    count = options.size,
+                    modifier = Modifier.weight(1f),
+                    onSelect = { onSelect(option) },
+                )
+            }
         }
     }
 }
@@ -852,6 +898,7 @@ fun SkeletonScreen(includeHero: Boolean = true) {
 data class AllocationSlice(val label: String, val amount: BigDecimal, val color: Color)
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun AllocationBar(slices: List<AllocationSlice>, onHero: Boolean = false) {
     val total = slices.fold(BigDecimal.ZERO) { acc, slice -> acc + slice.amount.max(BigDecimal.ZERO) }
     if (total.signum() <= 0) return
@@ -875,9 +922,10 @@ fun AllocationBar(slices: List<AllocationSlice>, onHero: Boolean = false) {
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             visible.forEach { slice ->
                 val pct = slice.amount.multiply(BigDecimal(100)).divide(total, 0, java.math.RoundingMode.HALF_UP)
@@ -887,6 +935,7 @@ fun AllocationBar(slices: List<AllocationSlice>, onHero: Boolean = false) {
                         "${slice.label} $pct%",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (onHero) LocalOrbitColors.current.onHero else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
             }

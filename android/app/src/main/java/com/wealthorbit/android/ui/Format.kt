@@ -86,6 +86,18 @@ fun formatPercentPoints(value: BigDecimal?): String {
     return "${formatIndexLevel(value)}%"
 }
 
+fun friendlyMarketError(raw: String?): String {
+    val text = raw.orEmpty()
+    return when {
+        text.contains("mutual_fund", ignoreCase = true) || text.contains("Fund catalog", ignoreCase = true) ->
+            "Fund catalog is not available on this connection."
+        text.contains("does not exist", ignoreCase = true) || text.contains("ERROR:", ignoreCase = true) || text.contains("Position:") ->
+            "Could not load this market data."
+        text.isBlank() -> "Could not load this market data."
+        else -> text
+    }
+}
+
 fun initials(label: String): String {
     val parts = label.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     return when {

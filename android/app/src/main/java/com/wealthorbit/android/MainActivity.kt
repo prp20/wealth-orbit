@@ -239,15 +239,7 @@ fun WealthOrbitApp(
                                 onOpenStock = ::openStock,
                                 onOpenFund = ::openFund,
                                 onOpenIndexes = { navController.navigate("indexes") },
-                                onOpenWatchlist = { navController.navigate(Dest.Watchlist.route) },
                                 onOpenSettings = { navController.navigate("settings") },
-                                onOpenSpend = {
-                                    navController.navigate(Dest.Spend.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
                             )
                         }
                     }

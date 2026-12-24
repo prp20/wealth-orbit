@@ -1,7 +1,6 @@
 package com.wealthorbit.android.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,14 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.wealthorbit.android.data.CachedQuote
 import com.wealthorbit.android.data.HomeSnapshot
 import com.wealthorbit.android.data.ScreenCache
-import com.wealthorbit.android.data.WatchlistStore
 import com.wealthorbit.android.data.decodeHome
 import com.wealthorbit.android.data.encodeHome
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.db.PostgresPooler
 import com.wealthorbit.android.market.MarketCatalog
 import com.wealthorbit.android.market.SparklineCatalog
-import com.wealthorbit.android.money.toTxn
 import com.wealthorbit.android.ui.components.OrbitRefresh
 import com.wealthorbit.android.ui.components.PulseCard
 import com.wealthorbit.android.ui.components.QuoteCard
@@ -80,16 +77,13 @@ fun HomeScreen(
     onOpenStock: (String) -> Unit = {},
     onOpenFund: (String) -> Unit = {},
     onOpenIndexes: () -> Unit = {},
-    onOpenWatchlist: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenSpend: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember { PoolerConfigStore(context) }
     val catalog = remember { MarketCatalog() }
     val sparks = remember { SparklineCatalog() }
     val vault = remember { VaultRepository() }
-    val watch = remember { WatchlistStore(context) }
     val cache = remember { ScreenCache(context) }
     val scope = rememberCoroutineScope()
 
@@ -100,6 +94,7 @@ fun HomeScreen(
     var query by remember { mutableStateOf("") }
     var stockHits by remember { mutableStateOf(emptyList<com.wealthorbit.android.market.PricedQuote>()) }
     var fundHits by remember { mutableStateOf(emptyList<com.wealthorbit.android.market.FundSummary>()) }
+    var searching by remember { mutableStateOf(false) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var moverSide by remember { mutableStateOf("Gainers") }
 
@@ -111,10 +106,7 @@ fun HomeScreen(
                 runCatching {
                     if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                     val cfg = store.load()
-                    val items = watch.load()
                     val indexes = catalog.indexQuotes(cfg, limit = 6)
-                    val stocks = catalog.stockQuotesForSymbols(cfg, items.filter { it.kind == "STOCK" }.map { it.id })
-                    val funds = catalog.fundsByCodes(cfg, items.filter { it.kind == "FUND" }.map { it.id })
                     val portfolio = runCatching { vault.loadDecrypted(cfg) }.getOrNull()
                     val invested = portfolio?.holdings
                         ?.mapNotNull { runCatching { BigDecimal(it.investedAmount) }.getOrNull() }
@@ -133,22 +125,17 @@ fun HomeScreen(
                         val stockPct = stockInvested.multiply(BigDecimal(100)).divide(total, 0, java.math.RoundingMode.HALF_UP)
                         listOf("Funds $fundPct%", "Stocks $stockPct%")
                     } else emptyList()
-                    val movers = runCatching { catalog.topMovers(cfg, 5) }.getOrNull()
+                    val movers = runCatching { catalog.topMovers(cfg, 8) }.getOrNull()
                     val gainerRows = movers?.first.orEmpty()
                     val loserRows = movers?.second.orEmpty()
                     val indexSparks = runCatching { sparks.indexes(cfg, indexes.map { it.id }) }.getOrDefault(emptyMap())
-                    val stockIds = (stocks.map { it.id } + gainerRows.map { it.id } + loserRows.map { it.id }).distinct()
+                    val stockIds = (gainerRows.map { it.id } + loserRows.map { it.id }).distinct()
                     val stockSparks = runCatching { sparks.stocks(cfg, stockIds) }.getOrDefault(emptyMap())
-                    val fundSparks = runCatching { sparks.funds(cfg, funds.map { it.schemeCode }) }.getOrDefault(emptyMap())
                     val otherInvested = (total - fundInvested - stockInvested).max(BigDecimal.ZERO)
-                    val moneyRows = com.wealthorbit.android.money.MoneyStore(context).load().transactions.map { it.toTxn() }
-                    val monthTotals = com.wealthorbit.android.money.MoneyLedger.monthTotals(moneyRows, java.time.LocalDate.now().toString().take(7))
                     HomeSnapshot(
                         invested = formatStockPrice(invested),
                         holdingsLabel = "${portfolio?.holdings?.size ?: 0} holdings · cost basis · market value not available yet",
                         chips = chips,
-                        monthSpend = monthTotals.spend,
-                        monthIncome = monthTotals.income,
                         indexes = indexes.map {
                             CachedQuote(
                                 it.id,
@@ -160,27 +147,7 @@ fun HomeScreen(
                                 indexSparks[it.id].orEmpty(),
                             )
                         },
-                        watchlist = stocks.map {
-                            CachedQuote(
-                                it.id,
-                                it.id,
-                                it.name,
-                                formatStockPrice(it.price),
-                                it.changePercent?.toPlainString(),
-                                "STOCK",
-                                stockSparks[it.id.uppercase()].orEmpty(),
-                            )
-                        } + funds.map {
-                            CachedQuote(
-                                it.schemeCode,
-                                it.name,
-                                "Fund · NAV ${it.asOf ?: "—"}",
-                                formatStockPrice(it.nav),
-                                it.return1y?.toPlainString(),
-                                "FUND",
-                                fundSparks[it.schemeCode].orEmpty(),
-                            )
-                        },
+                        watchlist = emptyList(),
                         movers = gainerRows.map {
                             CachedQuote(it.id, it.id, it.name, formatStockPrice(it.price), it.changePercent?.toPlainString(), "GAINER", stockSparks[it.id.uppercase()].orEmpty())
                         } + loserRows.map {
@@ -217,8 +184,10 @@ fun HomeScreen(
         if (text.isBlank()) {
             stockHits = emptyList()
             fundHits = emptyList()
+            searching = false
             return
         }
+        searching = true
         searchJob = scope.launch {
             delay(280)
             val result = withContext(Dispatchers.IO) {
@@ -226,7 +195,7 @@ fun HomeScreen(
                     if (!store.isConfigured()) emptyList<com.wealthorbit.android.market.PricedQuote>() to emptyList()
                     else {
                         val cfg = store.load()
-                        catalog.stockQuotes(cfg, text, 8) to catalog.funds(cfg, text, limit = 8)
+                        catalog.stockQuotes(cfg, text, 8) to runCatching { catalog.funds(cfg, text, limit = 8) }.getOrDefault(emptyList())
                     }
                 }
             }
@@ -237,6 +206,7 @@ fun HomeScreen(
                 },
                 onFailure = { offline = PostgresPooler.formatThrowable(it) },
             )
+            searching = false
         }
     }
 
@@ -300,35 +270,26 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
                     ) {
-                        item {
-                            val status = when {
-                                offline != null -> offline!!
-                                else -> cache.updatedLabel()?.let { "Saved on phone · $it" } ?: "Stored on this phone"
-                            }
-                            QuietStatus(status, warning = offline != null)
-                        }
-                        item {
-                            val month = java.time.LocalDate.now().toString().take(7)
-                            val totals = com.wealthorbit.android.money.MoneyLedger.monthTotals(
-                                com.wealthorbit.android.money.MoneyStore(context).load().transactions.map { it.toTxn() },
-                                month,
-                            )
-                            var spendHidden by remember { mutableStateOf(true) }
-                            Box(Modifier.clickable(onClick = onOpenSpend)) {
-                                com.wealthorbit.android.ui.components.HeroCard(
-                                    "This month",
-                                    totals.spend,
-                                    "This month only. Open Spend for month-wise analysis.",
-                                    hidden = spendHidden,
-                                    onToggleHidden = { spendHidden = !spendHidden },
-                                    secondaryLabel = "Income",
-                                    secondaryAmount = totals.income,
-                                )
+                        if (query.isBlank()) {
+                            item {
+                                val status = when {
+                                    offline != null -> offline!!
+                                    else -> cache.updatedLabel()?.let { "Saved on phone · $it" } ?: "Stored on this phone"
+                                }
+                                QuietStatus(status, warning = offline != null)
                             }
                         }
-                        if (stockHits.isNotEmpty() || fundHits.isNotEmpty()) {
-                            item { SectionTitle("Search results") }
+                        if (query.isNotBlank()) {
                             val hits = stockHits.size + fundHits.size
+                            item { SectionTitle("Search results") }
+                            when {
+                                searching && hits == 0 -> item {
+                                    Text("Searching…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                                }
+                                hits == 0 -> item {
+                                    Text("No matches for this search.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                                }
+                            }
                             itemsIndexed(stockHits, key = { _, it -> "s-${it.id}" }) { index, hit ->
                                 QuoteCard(
                                     hit.id,
@@ -350,10 +311,11 @@ fun HomeScreen(
                                     onClick = { onOpenFund(hit.schemeCode) },
                                     groupIndex = stockHits.size + index,
                                     groupCount = hits,
+                                    titleMaxLines = 2,
                                 )
                             }
                         }
-                        if (data != null) {
+                        if (data != null && query.isBlank()) {
                             item { SectionTitle("Market pulse", "See all", onOpenIndexes) }
                             item {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -374,51 +336,19 @@ fun HomeScreen(
                                 item {
                                     com.wealthorbit.android.ui.components.Segmented(listOf("Gainers", "Losers"), moverSide) { moverSide = it }
                                 }
-                                item {
-                                    Row(
-                                        Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        movers.forEach { mover ->
-                                            PulseCard(
-                                                label = mover.title,
-                                                value = mover.value,
-                                                change = mover.change?.toBigDecimalOrNull(),
-                                                onClick = { onOpenStock(mover.id) },
-                                                modifier = Modifier.width(112.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            item { SectionTitle("Watchlist", "Edit", onOpenWatchlist) }
-                            if (data.watchlist.isEmpty()) {
-                                item {
-                                    Text(
-                                        "No watched instruments yet.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                itemsIndexed(movers, key = { _, mover -> mover.kind + mover.id }) { index, mover ->
+                                    QuoteCard(
+                                        title = mover.title,
+                                        subtitle = mover.subtitle,
+                                        value = mover.value,
+                                        change = mover.change?.toBigDecimalOrNull(),
+                                        onClick = { onOpenStock(mover.id) },
+                                        sparkline = mover.spark,
+                                        groupIndex = index,
+                                        groupCount = movers.size,
+                                        sharedSymbol = mover.id,
                                     )
-                                }
-                            }
-                            itemsIndexed(data.watchlist, key = { _, row -> row.kind + row.id }) { index, row ->
-                                val change = row.change?.toBigDecimalOrNull()
-                                QuoteCard(
-                                    title = row.title,
-                                    subtitle = row.subtitle,
-                                    value = row.value,
-                                    change = if (row.kind == "STOCK") change else null,
-                                    meta = if (row.kind == "FUND") "1Y ${formatFractionPercent(change)}" else null,
-                                    onClick = {
-                                        if (row.kind == "FUND") onOpenFund(row.id) else onOpenStock(row.id)
-                                    },
-                                    sparkline = row.spark,
-                                    groupIndex = index,
-                                    groupCount = data.watchlist.size,
-                                    sharedSymbol = if (row.kind == "STOCK" && stockHits.none { it.id.equals(row.id, true) }) row.id else null,
-                                )
-                                if (index < data.watchlist.lastIndex) {
-                                    Box(Modifier.heightGap())
+                                    if (index < movers.lastIndex) Box(Modifier.heightGap())
                                 }
                             }
                         }

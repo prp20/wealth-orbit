@@ -52,8 +52,10 @@ fun TradeScreen(onBack: () -> Unit, existingId: String? = null) {
     var saving by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScreenHeader(title = if (existingId == null) "Add trade" else "Edit trade", subtitle = "Writes the encrypted vault", onBack = onBack)
-        ChipRow(listOf("STOCK", "MUTUAL_FUND"), kind) { kind = it }
+        ScreenHeader(title = if (existingId == null) "Add trade" else "Edit trade", subtitle = "Saved on this phone", onBack = onBack)
+        ChipRow(listOf("Stock", "Mutual fund"), if (kind == "MUTUAL_FUND") "Mutual fund" else "Stock") {
+            kind = if (it == "Mutual fund") "MUTUAL_FUND" else "STOCK"
+        }
         ChipRow(listOf("BUY", "SELL"), side) { side = it }
         OutlinedTextField(query, {
             query = it
@@ -71,7 +73,7 @@ fun TradeScreen(onBack: () -> Unit, existingId: String? = null) {
                     }.getOrDefault(emptyList())
                 }
             }
-        }, label = { Text("Search stock or fund") }, modifier = Modifier.fillMaxWidth())
+        }, label = { Text(if (kind == "MUTUAL_FUND") "Search fund" else "Search stock") }, modifier = Modifier.fillMaxWidth())
         hits.forEachIndexed { index, hit ->
             QuoteCard(hit.second, hit.first, "Select", onClick = {
                 externalId = hit.first

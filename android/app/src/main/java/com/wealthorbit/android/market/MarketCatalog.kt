@@ -94,7 +94,14 @@ class MarketCatalog {
                 ) pp ON TRUE
                 WHERE s.is_active = TRUE
                   AND (? = '' OR s.trading_symbol ILIKE ? OR s.company_name ILIKE ?)
-                ORDER BY s.trading_symbol
+                ORDER BY
+                  CASE
+                    WHEN ? = '' THEN 0
+                    WHEN s.trading_symbol ILIKE ? THEN 0
+                    WHEN s.trading_symbol ILIKE ? THEN 1
+                    ELSE 2
+                  END,
+                  s.trading_symbol
                 LIMIT ?
                 """.trimIndent(),
             ).use { stmt ->
@@ -103,7 +110,10 @@ class MarketCatalog {
                 stmt.setString(1, q)
                 stmt.setString(2, like)
                 stmt.setString(3, like)
-                stmt.setInt(4, limit)
+                stmt.setString(4, q)
+                stmt.setString(5, q)
+                stmt.setString(6, "$q%")
+                stmt.setInt(7, limit)
                 stmt.executeQuery().use { rs ->
                     val rows = mutableListOf<PricedQuote>()
                     while (rs.next()) {
@@ -261,6 +271,34 @@ class MarketCatalog {
     }
 
     fun funds(config: AppConfig, query: String = "", category: String = "", limit: Int = 40): List<FundSummary> {
+        return try {
+            fundsDetailed(config, query, category, limit)
+        } catch (detailed: Exception) {
+            if (missingFundCatalog(detailed)) throw IllegalStateException("Fund catalog is not available on this connection")
+            try {
+                fundsBasic(config, query, category, limit)
+            } catch (basic: Exception) {
+                if (missingFundCatalog(basic) || missingFundCatalog(detailed)) {
+                    throw IllegalStateException("Fund catalog is not available on this connection")
+                }
+                throw basic
+            }
+        }
+    }
+
+    private fun missingFundCatalog(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            val message = current.message.orEmpty()
+            if (message.contains("mutual_fund", ignoreCase = true) && message.contains("does not exist", ignoreCase = true)) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    private fun fundsDetailed(config: AppConfig, query: String, category: String, limit: Int): List<FundSummary> {
         PostgresPooler.open(config.poolerUrl).use { conn ->
             conn.prepareStatement(
                 """
@@ -279,9 +317,28 @@ class MarketCatalog {
                   WHERE s.scheme_id = f.scheme_id AND s.metric_period = '1Y' AND s.available = TRUE
                   ORDER BY s.as_of_date DESC LIMIT 1
                 ) m ON TRUE
-                WHERE f.is_active = TRUE
-                  AND (? = '' OR f.scheme_name ILIKE ? OR f.scheme_code ILIKE ?)
+                WHERE COALESCE(f.is_active, TRUE) = TRUE
+                  AND (? = '' OR f.scheme_name ILIKE ? OR CAST(f.scheme_code AS TEXT) ILIKE ?)
                   AND (? = '' OR c.category_name ILIKE ? OR sc.subcategory_name ILIKE ?)
+                ORDER BY f.scheme_name
+                LIMIT ?
+                """.trimIndent(),
+            ).use { stmt ->
+                return readFundRows(stmt, query, category, limit)
+            }
+        }
+    }
+
+    private fun fundsBasic(config: AppConfig, query: String, category: String, limit: Int): List<FundSummary> {
+        PostgresPooler.open(config.poolerUrl).use { conn ->
+            conn.prepareStatement(
+                """
+                SELECT f.scheme_code, f.scheme_name, f.plan_type, f.option_type,
+                       '' AS category_name, NULL::numeric AS nav, NULL::text AS as_of, NULL::numeric AS trailing_return
+                FROM market_data.mutual_fund_reference f
+                WHERE COALESCE(f.is_active, TRUE) = TRUE
+                  AND (? = '' OR f.scheme_name ILIKE ? OR CAST(f.scheme_code AS TEXT) ILIKE ?)
+                  AND (? = '' OR f.scheme_name ILIKE ?)
                 ORDER BY f.scheme_name
                 LIMIT ?
                 """.trimIndent(),
@@ -294,25 +351,46 @@ class MarketCatalog {
                 stmt.setString(3, like)
                 stmt.setString(4, cat)
                 stmt.setString(5, "%$cat%")
-                stmt.setString(6, "%$cat%")
-                stmt.setInt(7, limit)
+                stmt.setInt(6, limit)
                 stmt.executeQuery().use { rs ->
-                    val rows = mutableListOf<FundSummary>()
-                    while (rs.next()) {
-                        rows += FundSummary(
-                            schemeCode = rs.getString("scheme_code") ?: "",
-                            name = rs.getString("scheme_name"),
-                            category = rs.getString("category_name").orEmpty(),
-                            plan = listOf(rs.getString("plan_type"), rs.getString("option_type")).joinToString(" "),
-                            nav = rs.getBigDecimal("nav"),
-                            asOf = rs.getString("as_of"),
-                            return1y = rs.getBigDecimal("trailing_return"),
-                        )
-                    }
-                    return rows.filter { it.schemeCode.isNotBlank() }
+                    return readFundResult(rs)
                 }
             }
         }
+    }
+
+    private fun readFundRows(stmt: java.sql.PreparedStatement, query: String, category: String, limit: Int): List<FundSummary> {
+        val q = query.trim()
+        val like = "%$q%"
+        val cat = category.trim()
+        stmt.setString(1, q)
+        stmt.setString(2, like)
+        stmt.setString(3, like)
+        stmt.setString(4, cat)
+        stmt.setString(5, "%$cat%")
+        stmt.setString(6, "%$cat%")
+        stmt.setInt(7, limit)
+        stmt.executeQuery().use { rs ->
+            return readFundResult(rs)
+        }
+    }
+
+    private fun readFundResult(rs: java.sql.ResultSet): List<FundSummary> {
+        val rows = mutableListOf<FundSummary>()
+        while (rs.next()) {
+            val code = rs.getString("scheme_code").orEmpty()
+            if (code.isBlank()) continue
+            rows += FundSummary(
+                schemeCode = code,
+                name = rs.getString("scheme_name") ?: code,
+                category = rs.getString("category_name").orEmpty(),
+                plan = listOfNotNull(rs.getString("plan_type"), rs.getString("option_type")).joinToString(" "),
+                nav = rs.getBigDecimal("nav"),
+                asOf = rs.getString("as_of"),
+                return1y = rs.getBigDecimal("trailing_return"),
+            )
+        }
+        return rows
     }
 
     fun fundsByCodes(config: AppConfig, codes: List<String>): List<FundSummary> {
@@ -321,6 +399,7 @@ class MarketCatalog {
     }
 
     fun fundDetail(config: AppConfig, schemeCode: String): FundDetail? {
+        try {
         PostgresPooler.open(config.poolerUrl).use { conn ->
             conn.prepareStatement(
                 """
@@ -374,6 +453,10 @@ class MarketCatalog {
                     )
                 }
             }
+        }
+        } catch (error: Exception) {
+            if (missingFundCatalog(error)) throw IllegalStateException("Fund catalog is not available on this connection")
+            throw error
         }
     }
 

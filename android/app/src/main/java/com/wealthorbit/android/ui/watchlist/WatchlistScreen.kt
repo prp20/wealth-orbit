@@ -106,12 +106,11 @@ fun WatchlistScreen(
             return@LaunchedEffect
         }
         val result = withContext(Dispatchers.IO) {
-            runCatching { catalog.stockQuotes(store.load(), query, 8) to catalog.funds(store.load(), query, limit = 8) }
+            runCatching { catalog.stockQuotes(store.load(), query, 8) }.getOrDefault(emptyList()) to
+                runCatching { catalog.funds(store.load(), query, limit = 8) }.getOrDefault(emptyList())
         }
-        result.onSuccess {
-            stockHits = it.first
-            fundHits = it.second
-        }
+        stockHits = result.first
+        fundHits = result.second
     }
 
     val filtered = items.filter {
@@ -204,9 +203,10 @@ fun WatchlistScreen(
                                 formatStockPrice(fund?.nav),
                                 meta = "1Y ${formatFractionPercent(fund?.return1y)}",
                                 onClick = { onOpenFund(item.id) },
-                                sparkline = fundSparks[item.id].orEmpty(),
+                                sparkline = if (adding) emptyList() else fundSparks[item.id].orEmpty(),
                                 groupIndex = index,
                                 groupCount = shown.size,
+                                titleMaxLines = 2,
                                 trailing = remove,
                             )
                         } else {
@@ -217,7 +217,7 @@ fun WatchlistScreen(
                                 formatStockPrice(quote?.price),
                                 quote?.changePercent,
                                 onClick = { onOpenStock(item.id) },
-                                sparkline = stockSparks[item.id.uppercase()].orEmpty(),
+                                sparkline = if (adding) emptyList() else stockSparks[item.id.uppercase()].orEmpty(),
                                 groupIndex = index,
                                 groupCount = shown.size,
                                 sharedSymbol = item.id,
@@ -229,17 +229,21 @@ fun WatchlistScreen(
                     if (shown.isEmpty()) {
                         item {
                             Text(
-                                "Your watchlist is empty. Add stocks or funds to follow them here.",
+                                when (filter) {
+                                    "Funds" -> "No funds on your watchlist. Tap + Add to follow a fund."
+                                    "Stocks" -> "No stocks on your watchlist. Tap + Add to follow a stock."
+                                    else -> "Your watchlist is empty. Add stocks or funds to follow them here."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 12.dp),
                             )
                         }
                     }
-                    item {
+                    if (adding || shown.isNotEmpty()) item {
                         Text(
-                            if (adding) "Tap Remove to drop an instrument. Missing prices stay as an em dash."
-                            else "Tap + Add to add or remove instruments. Missing prices stay as an em dash.",
+                            if (adding) "Search to add. Tap Remove to drop a name."
+                            else "Tap + Add to follow more stocks or funds.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 12.dp),

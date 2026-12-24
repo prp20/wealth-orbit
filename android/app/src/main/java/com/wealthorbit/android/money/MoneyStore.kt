@@ -72,6 +72,22 @@ class MoneyStore(context: Context) {
         file.writeText(json.encodeToString(snapshot))
     }
 
+    fun importAxio(text: String): Pair<MoneySnapshot, Int> {
+        val current = load()
+        val imported = AxioCsvParser.parse(text)
+        val merged = AxioImport.merge(current.transactions.map { it.toTxn() }, imported)
+        val added = merged.count { it.source == "axio" } - current.transactions.count { it.source == "axio" }
+        val nextAccounts = current.accounts.toMutableList()
+        merged.filter { it.account.isNotBlank() }.forEach { txn ->
+            if (nextAccounts.none { it.hint == txn.account || it.name == txn.account }) {
+                nextAccounts += MoneyAccount(UUID.randomUUID().toString(), "Account ${txn.account}", "bank", txn.account)
+            }
+        }
+        val next = current.copy(accounts = nextAccounts, transactions = merged.map { it.toStored() })
+        save(next)
+        return next to added
+    }
+
     fun upsert(txn: MoneyTxn): MoneySnapshot {
         val current = load()
         val nextAccounts = current.accounts.toMutableList()

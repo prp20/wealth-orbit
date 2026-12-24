@@ -50,6 +50,9 @@ import com.wealthorbit.android.ui.components.pressScale
 import com.wealthorbit.android.ui.formatFractionPercent
 import com.wealthorbit.android.ui.formatIndexLevel
 import com.wealthorbit.android.ui.formatStockPrice
+import com.wealthorbit.android.ui.friendlyMarketError
+import com.wealthorbit.android.vault.HoldingView
+import com.wealthorbit.android.vault.VaultRepository
 import com.wealthorbit.android.ui.theme.LocalNumberStyles
 import com.wealthorbit.android.ui.theme.LocalOrbitColors
 import com.wealthorbit.android.ui.theme.OrbitShapes
@@ -69,6 +72,7 @@ fun ExploreScreen(
     val store = remember { PoolerConfigStore(context) }
     val catalog = remember { MarketCatalog() }
     val sparks = remember { SparklineCatalog() }
+    val vault = remember { VaultRepository() }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Stocks") }
     var query by remember { mutableStateOf("") }
@@ -84,52 +88,67 @@ fun ExploreScreen(
     var stockSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var fundSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var indexSparks by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
+    var fundsError by remember { mutableStateOf<String?>(null) }
+    var heldFunds by remember { mutableStateOf<List<HoldingView>>(emptyList()) }
+    var heldFundsReady by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
             loading = true
             error = null
+            fundsError = null
+            heldFundsReady = false
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                     val cfg = store.load()
                     Triple(
                         catalog.stockQuotes(cfg, query, 60),
-                        runCatching { catalog.funds(cfg, query, collection, 40) }.getOrDefault(emptyList()),
+                        runCatching { catalog.funds(cfg, query, collection, 40) },
                         catalog.indexQuotes(cfg, 20) to runCatching { catalog.topMovers(cfg, 1) }.getOrDefault(emptyList<PricedQuote>() to emptyList()),
                     )
                 }
             }
             loading = false
             result.fold(
-                onSuccess = { (s, f, idxMovers) ->
+                onSuccess = { (s, fundResult, idxMovers) ->
                     stocks = s
-                    funds = f
+                    funds = fundResult.getOrDefault(emptyList())
+                    fundsError = fundResult.exceptionOrNull()?.let { friendlyMarketError(PostgresPooler.formatThrowable(it)) }
                     indexes = idxMovers.first
                     gainer = idxMovers.second?.first?.firstOrNull()
                     loser = idxMovers.second?.second?.firstOrNull()
-                    val extra = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val cfg = store.load()
-                            Triple(
-                                runCatching { sparks.stocks(cfg, (s.map { it.id } + listOfNotNull(gainer?.id, loser?.id)).distinct()) }.getOrDefault(emptyMap()),
-                                runCatching { sparks.funds(cfg, f.map { it.schemeCode }) }.getOrDefault(emptyMap()),
-                                runCatching { sparks.indexes(cfg, idxMovers.first.map { it.id }) }.getOrDefault(emptyMap()),
-                            )
-                        }.getOrNull()
+                    val cfg = withContext(Dispatchers.IO) { store.load() }
+                    heldFunds = if (fundsError != null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { vault.loadDecrypted(cfg)?.holdings.orEmpty() }
+                                .getOrDefault(emptyList())
+                                .filter { it.assetType == "MUTUAL_FUND" }
+                        }
+                    } else {
+                        emptyList()
                     }
-                    if (extra != null) {
-                        stockSparks = extra.first
-                        fundSparks = extra.second
-                        indexSparks = extra.third
+                    heldFundsReady = true
+                    stockSparks = withContext(Dispatchers.IO) {
+                        runCatching { sparks.stocks(cfg, (s.map { it.id } + listOfNotNull(gainer?.id, loser?.id)).distinct()) }.getOrDefault(emptyMap())
+                    }
+                    indexSparks = withContext(Dispatchers.IO) {
+                        runCatching { sparks.indexes(cfg, idxMovers.first.map { it.id }) }.getOrDefault(emptyMap())
+                    }
+                    fundSparks = if (fundsError == null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { sparks.funds(cfg, fundResult.getOrDefault(emptyList()).map { it.schemeCode }) }.getOrDefault(emptyMap())
+                        }
+                    } else {
+                        emptyMap()
                     }
                 },
-                onFailure = { error = PostgresPooler.formatThrowable(it) },
+                onFailure = { error = friendlyMarketError(PostgresPooler.formatThrowable(it)) },
             )
         }
     }
 
-    LaunchedEffect(tab, query, collection) { refresh() }
+    LaunchedEffect(query, collection) { refresh() }
 
     val filteredStocks = stocks.filter { row ->
         when (chip) {
@@ -142,8 +161,10 @@ fun ExploreScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         ScreenHeader(title = "Explore", subtitle = "Stocks, funds, and indexes") {
-            TonalAction(if (tab == "Funds") "Compare" else "Screener") {
-                if (tab == "Funds") onOpenCompare() else onOpenScreener()
+            if (tab != "Funds" || fundsError == null) {
+                TonalAction(if (tab == "Funds") "Compare" else "Screener") {
+                    if (tab == "Funds") onOpenCompare() else onOpenScreener()
+                }
             }
         }
         Segmented(listOf("Stocks", "Funds", "Indexes"), tab) {
@@ -151,12 +172,14 @@ fun ExploreScreen(
             chip = "All"
             collection = ""
         }
-        SearchPill(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = if (tab == "Funds") "Fund name or scheme code" else "Symbol or company",
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
+        if (tab != "Indexes" && !(tab == "Funds" && fundsError != null)) {
+            SearchPill(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = if (tab == "Funds") "Fund name or scheme code" else "Symbol or company",
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         when {
             loading && stocks.isEmpty() && funds.isEmpty() -> SkeletonScreen(includeHero = false)
             error != null && stocks.isEmpty() && funds.isEmpty() -> StatusBanner(error!!, warning = true)
@@ -202,6 +225,7 @@ fun ExploreScreen(
             }
             tab == "Funds" -> OrbitRefresh(refreshing = loading, onRefresh = { refresh() }) {
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (fundsError == null) {
                     item { SectionTitle("Collections") }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,6 +248,40 @@ fun ExploreScreen(
                         }
                     }
                     item { SectionTitle(if (collection.isBlank()) "Popular funds" else chip) }
+                    }
+                    if (fundsError != null && funds.isEmpty()) {
+                        item {
+                            Text(
+                                "Fund prices are not on this market connection. Your imported funds are listed below.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                            )
+                        }
+                        item { SectionTitle("Your funds") }
+                        if (!heldFundsReady) {
+                            item { Text("Loading your funds…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
+                        } else if (heldFunds.isEmpty()) {
+                            item { Text("No imported funds yet. Add them from Portfolio.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
+                        }
+                        itemsIndexed(heldFunds, key = { _, it -> it.assetName + it.externalId + it.folio }) { index, holding ->
+                            QuoteCard(
+                                holding.assetName,
+                                "Fund",
+                                "••••",
+                                onClick = {
+                                    onOpenFund(holding.externalId.ifBlank { holding.assetName })
+                                },
+                                groupIndex = index,
+                                groupCount = heldFunds.size,
+                                titleMaxLines = 2,
+                            )
+                            if (index < heldFunds.lastIndex) Box(Modifier.padding(top = 2.dp))
+                        }
+                    } else if (loading && funds.isEmpty()) {
+                        item { Text("Loading funds…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
+                    } else if (funds.isEmpty()) {
+                        item { Text("No funds matched this view.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp)) }
+                    }
                     itemsIndexed(funds, key = { _, it -> it.schemeCode }) { index, fund ->
                         QuoteCard(
                             fund.name,
@@ -234,13 +292,14 @@ fun ExploreScreen(
                             sparkline = fundSparks[fund.schemeCode].orEmpty(),
                             groupIndex = index,
                             groupCount = funds.size,
+                            titleMaxLines = 2,
                         )
                         if (index < funds.lastIndex) Box(Modifier.padding(top = 2.dp))
                     }
                 }
             }
             else -> OrbitRefresh(refreshing = loading, onRefresh = { refresh() }) {
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
                     item { SectionTitle("Indexes", "Open", onOpenIndexes) }
                     itemsIndexed(indexes, key = { _, it -> it.id }) { index, row ->
                         QuoteCard(
