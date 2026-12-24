@@ -288,6 +288,8 @@ def prompt_secret() -> str:
 
 def configure_new_env(path: Path, ask_fn, probe, secret_fn) -> None:
     url = require_postgres_url(ask_fn, probe)
+    print("Mutual-fund tables live on a second Postgres project.")
+    mf_url = require_postgres_url(ask_fn, probe)
     sqlite_url = ask("Local portfolio file", DEFAULT_SQLITE)
     secret = secret_fn()
     write_env(
@@ -295,6 +297,8 @@ def configure_new_env(path: Path, ask_fn, probe, secret_fn) -> None:
         {
             "DATABASE_URL": url,
             "ALEMBIC_DATABASE_URL": url,
+            "MF_DATABASE_URL": mf_url,
+            "ALEMBIC_MF_DATABASE_URL": mf_url,
             "PORTFOLIO_SQLITE_URL": sqlite_url,
             "SESSION_SECRET": secret,
         },
@@ -316,6 +320,18 @@ def main() -> None:
         load_env_file(env_path)
         print("Keeping the existing .env.")
         warn_if_existing_database_url_unsupported(os.environ.get("DATABASE_URL", ""))
+        if not looks_like_postgres(os.environ.get("MF_DATABASE_URL", "")):
+            print("MF_DATABASE_URL is missing. Mutual-fund tables use a second Postgres project.")
+            mf_url = require_postgres_url(lambda prompt: ask(prompt, secret=True), probe_postgres)
+            text = env_path.read_text(encoding="utf-8")
+            if text and not text.endswith("\n"):
+                text += "\n"
+            env_path.write_text(
+                text + f"MF_DATABASE_URL={mf_url}\nALEMBIC_MF_DATABASE_URL={mf_url}\n",
+                encoding="utf-8",
+            )
+            os.environ["MF_DATABASE_URL"] = mf_url
+            os.environ["ALEMBIC_MF_DATABASE_URL"] = mf_url
     else:
         configure_new_env(
             env_path,
@@ -330,9 +346,15 @@ def main() -> None:
         print("DATABASE_URL is missing or is not a Postgres URL.")
         raise SystemExit(1)
     os.environ["ALEMBIC_DATABASE_URL"] = os.environ.get("ALEMBIC_DATABASE_URL") or database_url
+    mf_database_url = os.environ.get("MF_DATABASE_URL", "")
+    if not looks_like_postgres(mf_database_url):
+        print("MF_DATABASE_URL is missing or is not a Postgres URL.")
+        raise SystemExit(1)
+    os.environ["ALEMBIC_MF_DATABASE_URL"] = os.environ.get("ALEMBIC_MF_DATABASE_URL") or mf_database_url
     sqlite_url = os.environ.get("PORTFOLIO_SQLITE_URL", DEFAULT_SQLITE)
 
     run(["uv", "run", "alembic", "-c", "migrations/alembic.ini", "upgrade", "head"])
+    run(["uv", "run", "alembic", "-c", "migrations/mf_alembic.ini", "upgrade", "head"])
     create_portfolio_tables(sqlite_url)
     if not portfolio_has_users(sqlite_url):
         print("The local portfolio file does not have a users table.")

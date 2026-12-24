@@ -5,13 +5,20 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from uuid import uuid4
 
 import psycopg2
 from dotenv import load_dotenv
 from psycopg2.extras import RealDictCursor
+
+_PS = Path(__file__).resolve().parents[2] / "portfolio-service"
+if str(_PS) not in sys.path:
+    sys.path.insert(0, str(_PS))
+from backend.db import mf_connect, stock_connect  # noqa: E402
 
 load_dotenv()
 logger = logging.getLogger("wealth_orbit.sync")
@@ -41,8 +48,16 @@ class SoftSyncFailure(RuntimeError):
     """Provider returned a failed status dict. Never retry."""
 
 
-def _db():
-    return psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15)
+def _db(entity_type=None):
+    if entity_type == "MUTUAL_FUND":
+        return mf_connect()
+    return stock_connect()
+
+
+def _job_db(job_id: str):
+    row = get_job(job_id)
+    entity_type = None if not row else row.get("entity_type")
+    return _db(entity_type)
 
 
 def _exception_chain(exc: BaseException) -> list[BaseException]:
@@ -124,7 +139,7 @@ def opaque_sync_error(exc: BaseException) -> str:
 
 def enqueue(entity_type, entity_key, sync_type, force, work):
     recover_stale_jobs()
-    with _db() as c:
+    with _db(entity_type) as c:
         with c.cursor(cursor_factory=RealDictCursor) as q:
             # Force mode changes fetch semantics, not the identity of a running job.
             # Do not allow a force and non-force sync for the same entity/type to race.
@@ -157,7 +172,7 @@ def _job_meta(job_id: str) -> dict:
 
 
 def _mark_running(job_id: str) -> None:
-    with _db() as c:
+    with _job_db(job_id) as c:
         with c.cursor() as q:
             q.execute(
                 "UPDATE market_data.sync_jobs SET status='RUNNING',started_at=COALESCE(started_at, now()),progress_percent=10,updated_at=now() WHERE job_id=%s",
@@ -166,7 +181,7 @@ def _mark_running(job_id: str) -> None:
 
 
 def _mark_succeeded(job_id: str, result) -> None:
-    with _db() as c:
+    with _job_db(job_id) as c:
         with c.cursor() as q:
             q.execute(
                 "UPDATE market_data.sync_jobs SET status='SUCCEEDED',progress_percent=100,completed_at=now(),result=%s,last_error=NULL,updated_at=now() WHERE job_id=%s",
@@ -175,7 +190,7 @@ def _mark_succeeded(job_id: str, result) -> None:
 
 
 def _mark_failed(job_id: str, reason: str) -> None:
-    with _db() as c:
+    with _job_db(job_id) as c:
         with c.cursor() as q:
             q.execute(
                 "UPDATE market_data.sync_jobs SET status='FAILED',progress_percent=100,completed_at=now(),last_error=%s,updated_at=now() WHERE job_id=%s",
@@ -281,15 +296,21 @@ def _run(job_id, work):
 
 
 def get_job(job_id):
-    with _db() as c:
-        with c.cursor(cursor_factory=RealDictCursor) as q:
-            q.execute("SELECT * FROM market_data.sync_jobs WHERE job_id=%s", (job_id,))
-            return q.fetchone()
+    for factory in (stock_connect, mf_connect):
+        if factory is mf_connect and not (os.environ.get("MF_DATABASE_URL") or "").strip():
+            continue
+        with factory() as c:
+            with c.cursor(cursor_factory=RealDictCursor) as q:
+                q.execute("SELECT * FROM market_data.sync_jobs WHERE job_id=%s", (job_id,))
+                row = q.fetchone()
+                if row:
+                    return row
+    return None
 
 
 def latest_job(entity_type, entity_key, sync_type=None):
     """Return the most recent sync job for an entity, optionally filtered by sync_type."""
-    with _db() as c:
+    with _db(entity_type) as c:
         with c.cursor(cursor_factory=RealDictCursor) as q:
             if sync_type:
                 q.execute(
@@ -307,7 +328,7 @@ def latest_job(entity_type, entity_key, sync_type=None):
 def latest_jobs_by_kind(entity_type, entity_key, sync_types):
     """Map each sync_type to its latest job summary (or None)."""
     result = {}
-    with _db() as c:
+    with _db(entity_type) as c:
         with c.cursor(cursor_factory=RealDictCursor) as q:
             for sync_type in sync_types:
                 q.execute(
@@ -321,32 +342,48 @@ def latest_jobs_by_kind(entity_type, entity_key, sync_types):
 
 def recover_stale_jobs() -> int:
     """Mark abandoned QUEUED/RUNNING jobs FAILED. Call from writers (enqueue), not Home reads."""
-    with _db() as c:
-        with c.cursor() as q:
-            q.execute(
-                """UPDATE market_data.sync_jobs
-                   SET status='FAILED', completed_at=now(),
-                       last_error='Recovered stale queued/running job after worker restart',
-                       updated_at=now()
-                   WHERE (status='QUEUED' AND queued_at < now() - interval '10 minutes')
-                      OR (status='RUNNING' AND started_at < now() - interval '10 minutes')"""
-            )
-            return q.rowcount or 0
+    recovered = 0
+    factories = [stock_connect]
+    if (os.environ.get("MF_DATABASE_URL") or "").strip():
+        factories.append(mf_connect)
+    for factory in factories:
+        with factory() as c:
+            with c.cursor() as q:
+                q.execute(
+                    """UPDATE market_data.sync_jobs
+                       SET status='FAILED', completed_at=now(),
+                           last_error='Recovered stale queued/running job after worker restart',
+                           updated_at=now()
+                       WHERE (status='QUEUED' AND queued_at < now() - interval '10 minutes')
+                          OR (status='RUNNING' AND started_at < now() - interval '10 minutes')"""
+                )
+                recovered += q.rowcount or 0
+    return recovered
 
 
 def list_jobs(include_terminal: bool = False, limit: int | None = 25):
     """Read sync jobs. Does not mutate job status (stale recovery runs on enqueue)."""
-    with _db() as c:
-        with c.cursor(cursor_factory=RealDictCursor) as q:
-            if include_terminal:
-                capped = max(1, min(int(limit or 25), 100))
-                q.execute(
-                    "SELECT * FROM market_data.sync_jobs ORDER BY queued_at DESC LIMIT %s",
-                    (capped,),
-                )
-            else:
-                # Active-only: do not LIMIT so live jobs are not truncated under load.
-                q.execute(
-                    "SELECT * FROM market_data.sync_jobs WHERE status IN ('QUEUED','RUNNING') ORDER BY queued_at DESC"
-                )
-            return q.fetchall()
+    rows = []
+    factories = [stock_connect]
+    if (os.environ.get("MF_DATABASE_URL") or "").strip():
+        factories.append(mf_connect)
+    for factory in factories:
+        with factory() as c:
+            with c.cursor(cursor_factory=RealDictCursor) as q:
+                if include_terminal:
+                    capped = max(1, min(int(limit or 25), 100))
+                    q.execute(
+                        "SELECT * FROM market_data.sync_jobs ORDER BY queued_at DESC LIMIT %s",
+                        (capped,),
+                    )
+                else:
+                    # Active-only: do not LIMIT so live jobs are not truncated under load.
+                    q.execute(
+                        "SELECT * FROM market_data.sync_jobs WHERE status IN ('QUEUED','RUNNING') ORDER BY queued_at DESC"
+                    )
+                rows.extend(q.fetchall())
+    rows.sort(key=lambda row: row.get("queued_at") or "", reverse=True)
+    if include_terminal:
+        capped = max(1, min(int(limit or 25), 100))
+        return rows[:capped]
+    return rows

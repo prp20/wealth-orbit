@@ -5,8 +5,11 @@ Refreshes only instruments that already have history in Supabase (seeded /
 tracked symbols) — never full-history reloads.
 
 Requires:
-  DATABASE_URL  — session-pooler URI for a market *writer* role
-                  (prefer gha_market_writer; see supabase/gha_market_writer.sql)
+  DATABASE_URL     — session-pooler URI for the stock/index writer role
+                     (prefer gha_market_writer; see supabase/gha_market_writer.sql)
+  MF_DATABASE_URL  — session-pooler URI for the mutual-fund writer role
+                     (prefer gha_mf_writer; see supabase/gha_mf_writer.sql)
+                     Required only when funds are refreshed.
 
 Must NOT be given:
   PORTFOLIO_ENCRYPTION_SECRET, SUPABASE_SERVICE_ROLE_KEY, or vault privileges
@@ -60,6 +63,13 @@ def require_database_url() -> str:
     url = (os.environ.get("DATABASE_URL") or "").strip()
     if not url:
         raise SystemExit("DATABASE_URL is required (market writer session pooler URI)")
+    return url
+
+
+def require_mf_database_url() -> str:
+    url = (os.environ.get("MF_DATABASE_URL") or "").strip()
+    if not url:
+        raise SystemExit("MF_DATABASE_URL is required (mutual-fund writer session pooler URI)")
     return url
 
 
@@ -230,7 +240,9 @@ def refresh_stocks(*, dry_run: bool, limit: int) -> dict:
 
 
 def refresh_funds(*, dry_run: bool, limit: int) -> dict:
-    with psycopg2.connect(require_database_url(), connect_timeout=30) as conn:
+    from backend.db import mf_connect
+
+    with mf_connect(connect_timeout=30) as conn:
         codes = list_seeded_fund_codes(conn, limit=limit)
 
     if dry_run:
@@ -298,13 +310,19 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     assert_no_vault_secrets()
-    require_database_url()
+    refresh_stocks_or_indexes = (not args.skip_indexes) or (not args.skip_stocks)
+    refresh_fund_nav = not args.skip_funds
+    if refresh_stocks_or_indexes:
+        require_database_url()
+    if refresh_fund_nav:
+        require_mf_database_url()
 
     stock_limit = _env_int("MARKET_REFRESH_STOCK_LIMIT", DEFAULT_STOCK_LIMIT)
     fund_limit = _env_int("MARKET_REFRESH_FUND_LIMIT", DEFAULT_FUND_LIMIT)
 
     summaries: list[dict] = []
     hard_fail = False
+    funds_only = refresh_fund_nav and not refresh_stocks_or_indexes
 
     if not args.skip_indexes:
         try:
@@ -333,10 +351,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             fund_summary = refresh_funds(dry_run=args.dry_run, limit=fund_limit)
             summaries.append(fund_summary)
+            if funds_only and not args.dry_run:
+                if fund_summary.get("status") == "failed":
+                    hard_fail = True
+                elif fund_summary.get("ok", 0) == 0 and fund_summary.get("failed"):
+                    hard_fail = True
         except Exception:
             logger.exception("fund refresh failed")
-            # Funds are best-effort; do not fail the whole job unless nothing else ran.
             summaries.append({"kind": "funds", "status": "failed"})
+            if funds_only:
+                hard_fail = True
 
     for item in summaries:
         logger.info("summary %s", item)

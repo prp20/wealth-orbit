@@ -16,14 +16,26 @@ _SESSION_PORT = 5432
 _TRANSACTION_PORT = 6543
 
 
-def migration_url(environ: dict[str, str], default: str = DEFAULT_SQLITE) -> str:
-    url = environ.get("ALEMBIC_DATABASE_URL") or environ.get("DATABASE_URL") or environ.get("PORTFOLIO_SQLITE_URL") or default
+def _sqlalchemy_url(url: str) -> str:
     url = url.replace("+aiosqlite", "").replace("+asyncpg", "+psycopg2")
     if url.startswith("postgres://"):
         url = "postgresql+psycopg2://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg2://" + url[len("postgresql://") :]
     return url
+
+
+def migration_url(environ: dict[str, str], default: str = DEFAULT_SQLITE) -> str:
+    url = environ.get("ALEMBIC_DATABASE_URL") or environ.get("DATABASE_URL") or environ.get("PORTFOLIO_SQLITE_URL") or default
+    return _sqlalchemy_url(url)
+
+
+def mf_migration_url(environ: dict[str, str]) -> str:
+    """Alembic URL for the mutual-fund project. Never falls back to DATABASE_URL."""
+    url = (environ.get("ALEMBIC_MF_DATABASE_URL") or environ.get("MF_DATABASE_URL") or "").strip()
+    if not url:
+        raise RuntimeError("MF_DATABASE_URL is not set")
+    return _sqlalchemy_url(url)
 
 
 def _hostname(url: str) -> str:

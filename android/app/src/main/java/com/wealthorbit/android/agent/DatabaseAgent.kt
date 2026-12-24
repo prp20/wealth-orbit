@@ -199,7 +199,15 @@ class DatabaseAgent(
     }
 
     private fun loadSchema(config: AppConfig): String {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        val stock = loadSchemaFrom(config.poolerUrl)
+        val mfUrl = config.mfPoolerUrl.trim()
+        if (mfUrl.isBlank()) return stock
+        val funds = runCatching { loadSchemaFrom(mfUrl) }.getOrDefault("")
+        return listOf(stock, funds).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private fun loadSchemaFrom(url: String): String {
+        PostgresPooler.open(url).use { conn ->
             PostgresPooler.restrictAgent(conn)
             conn.prepareStatement(
                 """
@@ -228,12 +236,23 @@ class DatabaseAgent(
         }
     }
 
+    private fun urlForSql(config: AppConfig, sql: String): String {
+        val lower = sql.lowercase()
+        val fundQuery = lower.contains("mutual_fund") || lower.contains("amc_reference")
+        if (fundQuery) {
+            val mfUrl = config.mfPoolerUrl.trim()
+            if (mfUrl.isBlank()) throw IllegalStateException("Fund catalog is not available on this connection")
+            return mfUrl
+        }
+        return config.poolerUrl
+    }
+
     private data class QueryResult(val sql: String, val output: String)
 
     private fun execute(config: AppConfig, sql: String): QueryResult {
         val safe = ReadOnlySql.validate(sql)
         return try {
-            PostgresPooler.open(config.poolerUrl).use { conn ->
+            PostgresPooler.open(urlForSql(config, safe)).use { conn ->
                 PostgresPooler.restrictAgent(conn)
                 conn.autoCommit = false
                 conn.isReadOnly = true

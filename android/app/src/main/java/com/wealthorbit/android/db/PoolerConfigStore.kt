@@ -9,6 +9,7 @@ data class AppConfig(
     val encryptionSecret: String,
     val vaultUserId: String,
     val groqApiKey: String = "",
+    val mfPoolerUrl: String = "",
 )
 
 class PoolerConfigStore(context: Context) {
@@ -38,6 +39,7 @@ class PoolerConfigStore(context: Context) {
         encryptionSecret = prefs.getString(KEY_SECRET, "").orEmpty(),
         vaultUserId = prefs.getString(KEY_USER, "").orEmpty(),
         groqApiKey = prefs.getString(KEY_GROQ, "").orEmpty(),
+        mfPoolerUrl = prefs.getString(KEY_MF_POOLER, "").orEmpty(),
     )
 
     fun save(config: AppConfig) {
@@ -49,6 +51,7 @@ class PoolerConfigStore(context: Context) {
             .putString(KEY_SECRET, config.encryptionSecret)
             .putString(KEY_USER, config.vaultUserId.trim())
             .putString(KEY_GROQ, config.groqApiKey.trim())
+            .putString(KEY_MF_POOLER, config.mfPoolerUrl.trim())
             .apply()
     }
 
@@ -61,5 +64,6 @@ class PoolerConfigStore(context: Context) {
         private const val KEY_SECRET = "encryption_secret"
         private const val KEY_USER = "vault_user_id"
         private const val KEY_GROQ = "groq_api_key"
+        private const val KEY_MF_POOLER = "mf_pooler_url"
     }
 }

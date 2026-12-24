@@ -270,7 +270,14 @@ class MarketCatalog {
         }
     }
 
+    private fun mfUrl(config: AppConfig): String {
+        val url = config.mfPoolerUrl.trim()
+        if (url.isBlank()) throw IllegalStateException("Fund catalog is not available on this connection")
+        return url
+    }
+
     fun funds(config: AppConfig, query: String = "", category: String = "", limit: Int = 40): List<FundSummary> {
+        mfUrl(config)
         return try {
             fundsDetailed(config, query, category, limit)
         } catch (detailed: Exception) {
@@ -299,7 +306,7 @@ class MarketCatalog {
     }
 
     private fun fundsDetailed(config: AppConfig, query: String, category: String, limit: Int): List<FundSummary> {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.open(mfUrl(config)).use { conn ->
             conn.prepareStatement(
                 """
                 SELECT f.scheme_code, f.scheme_name, f.plan_type, f.option_type,
@@ -330,7 +337,7 @@ class MarketCatalog {
     }
 
     private fun fundsBasic(config: AppConfig, query: String, category: String, limit: Int): List<FundSummary> {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.open(mfUrl(config)).use { conn ->
             conn.prepareStatement(
                 """
                 SELECT f.scheme_code, f.scheme_name, f.plan_type, f.option_type,
@@ -400,7 +407,7 @@ class MarketCatalog {
 
     fun fundDetail(config: AppConfig, schemeCode: String): FundDetail? {
         try {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.open(mfUrl(config)).use { conn ->
             conn.prepareStatement(
                 """
                 SELECT f.scheme_code, f.scheme_name, f.plan_type, f.option_type,
@@ -461,7 +468,7 @@ class MarketCatalog {
     }
 
     fun fundHoldings(config: AppConfig, schemeCode: String, limit: Int = 12): List<FundHoldingLine> {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.open(mfUrl(config)).use { conn ->
             conn.prepareStatement(
                 """
                 SELECT h.security_name, h.weight_pct, h.sector
@@ -522,8 +529,8 @@ class MarketCatalog {
     }
 
     fun fundHistory(config: AppConfig, schemeCode: String, days: Int): List<HistoryPoint> {
-        return history(
-            config,
+        return historyOn(
+            mfUrl(config),
             """
             SELECT n.nav_date::text AS d, n.nav AS v
             FROM market_data.mutual_fund_nav_history n
@@ -826,7 +833,11 @@ class MarketCatalog {
     }
 
     private fun history(config: AppConfig, sql: String, id: String, days: Int): List<HistoryPoint> {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        return historyOn(config.poolerUrl, sql, id, days)
+    }
+
+    private fun historyOn(url: String, sql: String, id: String, days: Int): List<HistoryPoint> {
+        PostgresPooler.open(url).use { conn ->
             conn.prepareStatement(sql).use { stmt ->
                 stmt.setString(1, id)
                 stmt.setInt(2, days)

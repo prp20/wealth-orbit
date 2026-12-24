@@ -61,6 +61,26 @@ def test_require_database_url(refresh_mod, monkeypatch):
     assert refresh_mod.require_database_url() == "postgresql://x"
 
 
+def test_require_mf_database_url(refresh_mod, monkeypatch):
+    monkeypatch.delenv("MF_DATABASE_URL", raising=False)
+    with pytest.raises(SystemExit, match="MF_DATABASE_URL"):
+        refresh_mod.require_mf_database_url()
+    monkeypatch.setenv("MF_DATABASE_URL", "postgresql://mf")
+    assert refresh_mod.require_mf_database_url() == "postgresql://mf"
+
+
+def test_fund_only_refresh_does_not_require_stock_database_url(refresh_mod, monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("MF_DATABASE_URL", "postgresql://mf")
+    monkeypatch.setattr(
+        refresh_mod,
+        "refresh_funds",
+        lambda **kwargs: {"kind": "funds", "status": "dry-run", "count": 0, "codes": []},
+    )
+    assert refresh_mod.main(["--dry-run", "--skip-stocks", "--skip-indexes"]) == 0
+
+
 class _FakeCursor:
     def __init__(self, rows):
         self.rows = rows
@@ -132,6 +152,7 @@ def test_main_refreshes_funds_without_skip_flag(refresh_mod, monkeypatch):
 
     monkeypatch.setattr(refresh_mod, "assert_no_vault_secrets", lambda: None)
     monkeypatch.setattr(refresh_mod, "require_database_url", lambda: "postgresql://x")
+    monkeypatch.setattr(refresh_mod, "require_mf_database_url", lambda: "postgresql://mf")
     monkeypatch.setattr(refresh_mod, "refresh_indexes", lambda dry_run: {"kind": "indexes", "status": "ok"})
     monkeypatch.setattr(
         refresh_mod,

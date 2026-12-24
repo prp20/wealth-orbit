@@ -25,6 +25,7 @@ fun parseSetupJson(text: String): AppConfig {
     val secret = root.string("encryption_secret", "PORTFOLIO_ENCRYPTION_SECRET")
     val userId = root.string("vault_user_id", "VAULT_USER_ID")
     val groq = root.string("groq_api_key", "GROQ_API_KEY")
+    val mfPooler = root.string("mf_pooler_url", "ANDROID_MF_DATABASE_URL")
     require(pooler.isNotBlank()) { "pooler_url missing in setup file" }
     require(secret.isNotBlank()) { "encryption_secret missing in setup file" }
     require(userId.isNotBlank()) { "vault_user_id missing in setup file" }
@@ -33,5 +34,6 @@ fun parseSetupJson(text: String): AppConfig {
         encryptionSecret = secret,
         vaultUserId = userId,
         groqApiKey = groq,
+        mfPoolerUrl = mfPooler,
     )
 }

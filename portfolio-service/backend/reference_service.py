@@ -8,6 +8,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import execute_values, register_uuid
 from dotenv import load_dotenv
+from .db import mf_connect, stock_connect
 from .market_data.index_history import quote_identifier, resolve_index_history_columns
 from .market_data.mutual_fund_analytics import METRIC_PERIODS, metric_period_rank_sql
 
@@ -26,7 +27,16 @@ SCREEN_SORT_COLUMNS = {
 
 
 def _query(sql: str, params=()) -> pd.DataFrame:
-    with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15) as connection:
+    with stock_connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(sql, params)
+            columns = [item[0] for item in cursor.description]
+            frame = pd.DataFrame(cursor.fetchall(), columns=columns)
+            return frame.astype(object).where(pd.notnull(frame), None)
+
+
+def _mf_query(sql: str, params=()) -> pd.DataFrame:
+    with mf_connect() as connection:
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             columns = [item[0] for item in cursor.description]
@@ -35,7 +45,7 @@ def _query(sql: str, params=()) -> pd.DataFrame:
 
 
 def mutual_funds(search: str = "", amc: str = "All", category: str = "All", subcategory: str = "All", plan_type: str = "All", option_type: str = "All") -> pd.DataFrame:
-    return _query("""
+    return _mf_query("""
         SELECT m.scheme_code, m.scheme_name, a.amc_name, c.category_name,
                s.subcategory_name, m.plan_type, m.option_type
         FROM market_data.mutual_fund_reference m
@@ -55,7 +65,8 @@ def stock_categories() -> list[str]:
 def filter_values(kind: str) -> list[str]:
     queries = {"exchange": "SELECT DISTINCT exchange AS value FROM market_data.stock_reference ORDER BY value", "industry": "SELECT DISTINCT industry_name AS value FROM market_data.industry_reference ORDER BY value", "amc": "SELECT DISTINCT amc_name AS value FROM market_data.amc_reference ORDER BY value", "category": "SELECT DISTINCT category_name AS value FROM market_data.mutual_fund_categories ORDER BY value", "subcategory": "SELECT DISTINCT subcategory_name AS value FROM market_data.mutual_fund_subcategories ORDER BY value"}
     if kind not in queries: return []
-    return _query(queries[kind])["value"].tolist()
+    runner = _mf_query if kind in {"amc", "category", "subcategory"} else _query
+    return runner(queries[kind])["value"].tolist()
 
 
 def stocks(search: str = "", exchange: str = "All", sector: str = "All", industry: str = "All") -> pd.DataFrame:
@@ -586,11 +597,11 @@ def _latest_fundamental_ratios_bag(symbol: str) -> dict | None:
 
 
 def mutual_fund_detail(scheme_code: str):
-    frame = _query("""SELECT m.scheme_code, m.scheme_name, a.amc_name, c.category_name, s.subcategory_name, m.plan_type, m.option_type, m.is_active FROM market_data.mutual_fund_reference m JOIN market_data.amc_reference a ON a.amc_id=m.amc_id JOIN market_data.mutual_fund_subcategories s ON s.subcategory_id=m.subcategory_id JOIN market_data.mutual_fund_categories c ON c.category_id=s.category_id WHERE m.scheme_code=%s""", (scheme_code,))
+    frame = _mf_query("""SELECT m.scheme_code, m.scheme_name, a.amc_name, c.category_name, s.subcategory_name, m.plan_type, m.option_type, m.is_active FROM market_data.mutual_fund_reference m JOIN market_data.amc_reference a ON a.amc_id=m.amc_id JOIN market_data.mutual_fund_subcategories s ON s.subcategory_id=m.subcategory_id JOIN market_data.mutual_fund_categories c ON c.category_id=s.category_id WHERE m.scheme_code=%s""", (scheme_code,))
     return None if frame.empty else frame.iloc[0].to_dict()
 
 def mutual_fund_detail_by_name(name: str):
-    frame = _query("""SELECT m.scheme_code, m.scheme_name, a.amc_name, c.category_name, s.subcategory_name, m.plan_type, m.option_type, m.is_active FROM market_data.mutual_fund_reference m JOIN market_data.amc_reference a ON a.amc_id=m.amc_id JOIN market_data.mutual_fund_subcategories s ON s.subcategory_id=m.subcategory_id JOIN market_data.mutual_fund_categories c ON c.category_id=s.category_id WHERE m.scheme_name=%s""", (name,))
+    frame = _mf_query("""SELECT m.scheme_code, m.scheme_name, a.amc_name, c.category_name, s.subcategory_name, m.plan_type, m.option_type, m.is_active FROM market_data.mutual_fund_reference m JOIN market_data.amc_reference a ON a.amc_id=m.amc_id JOIN market_data.mutual_fund_subcategories s ON s.subcategory_id=m.subcategory_id JOIN market_data.mutual_fund_categories c ON c.category_id=s.category_id WHERE m.scheme_name=%s""", (name,))
     return None if frame.empty else frame.iloc[0].to_dict()
 
 
@@ -643,7 +654,7 @@ def match_mutual_fund_codes(names: list[str]) -> dict[str, str]:
     wanted = [name for name in dict.fromkeys(names) if name]
     if not wanted:
         return {}
-    frame = _query(
+    frame = _mf_query(
         """SELECT scheme_code, scheme_name, COALESCE(plan_type, ''), COALESCE(option_type, '')
            FROM market_data.mutual_fund_reference"""
     )
@@ -662,14 +673,14 @@ def mutual_fund_detail_enriched(scheme_code: str, last_sync_by_kind: dict | None
     if base is None:
         return None
 
-    nav_frame = _query(
+    nav_frame = _mf_query(
         """SELECT h.nav_date AS date, h.nav
            FROM market_data.mutual_fund_nav_history h
            JOIN market_data.mutual_fund_reference m ON m.scheme_id=h.scheme_id
            WHERE m.scheme_code=%s ORDER BY h.nav_date DESC LIMIT 1""",
         (scheme_code,),
     )
-    metrics_frame = _query(
+    metrics_frame = _mf_query(
         f"""SELECT x.as_of_date, x.metric_period, x.current_nav, x.trailing_return, x.cagr,
                   x.standard_deviation, x.sharpe, x.sortino, x.maximum_drawdown, x.alpha, x.beta,
                   x.observations, x.aligned_observations, x.risk_free_rate, x.calculation_version,
@@ -681,7 +692,7 @@ def mutual_fund_detail_enriched(scheme_code: str, last_sync_by_kind: dict | None
            LIMIT 1""",
         (scheme_code,),
     )
-    enrichment_frame = _query(
+    enrichment_frame = _mf_query(
         """SELECT e.as_of_date, e.aum, e.expense_ratio, e.exit_load, e.fund_manager,
                   e.fund_house, e.scheme_category, e.scheme_start_date, e.provider_status
            FROM market_data.mutual_fund_enrichment e
@@ -702,9 +713,8 @@ def mutual_fund_detail_enriched(scheme_code: str, last_sync_by_kind: dict | None
         latest_bench = _index_history_query(
             lambda d, c, _volume_expr=None: f"""SELECT h.{quote_identifier(d)} AS date
                 FROM market_data.index_daily_history h
-                JOIN market_data.mutual_fund_reference m ON m.benchmark_index_id=h.index_id
-                WHERE m.scheme_code=%s ORDER BY h.{quote_identifier(d)} DESC LIMIT 1""",
-            (scheme_code,),
+                WHERE h.index_id=%s ORDER BY h.{quote_identifier(d)} DESC LIMIT 1""",
+            (bench.get("index_id") or bench.get("benchmark_index_id"),),
         )
         if not latest_bench.empty:
             latest_bench_date = latest_bench.iloc[0].get("date")
@@ -730,7 +740,7 @@ def mutual_fund_detail_enriched(scheme_code: str, last_sync_by_kind: dict | None
 
 
 def mutual_fund_similar(scheme_code: str) -> pd.DataFrame:
-    return _query("""SELECT m2.scheme_code,m2.scheme_name,a.amc_name,c.category_name,s.subcategory_name,m2.plan_type,m2.option_type
+    return _mf_query("""SELECT m2.scheme_code,m2.scheme_name,a.amc_name,c.category_name,s.subcategory_name,m2.plan_type,m2.option_type
       FROM market_data.mutual_fund_reference m1 JOIN market_data.mutual_fund_reference m2 ON m2.subcategory_id=m1.subcategory_id
       JOIN market_data.amc_reference a ON a.amc_id=m2.amc_id JOIN market_data.mutual_fund_subcategories s ON s.subcategory_id=m2.subcategory_id
       JOIN market_data.mutual_fund_categories c ON c.category_id=s.category_id WHERE m1.scheme_code=%s AND m2.scheme_code<>%s AND m2.is_active=TRUE ORDER BY m2.scheme_name LIMIT 20""", (scheme_code,scheme_code))
@@ -741,7 +751,7 @@ def mutual_fund_similar_enriched(scheme_code: str) -> list[dict]:
     if mutual_fund_detail(scheme_code) is None:
         return []
     period_rank = metric_period_rank_sql("x.metric_period")
-    frame = _query(
+    frame = _mf_query(
         f"""WITH source AS (
               SELECT scheme_id, scheme_code, subcategory_id, plan_type, option_type
               FROM market_data.mutual_fund_reference
@@ -832,7 +842,7 @@ def mutual_fund_screen(
     order_sql = f"{sort_column} {direction} {nulls}".strip()
     limit = max(1, min(int(limit), 100))
     offset = max(0, int(offset))
-    frame = _query(
+    frame = _mf_query(
         f"""WITH schemes AS (
               SELECT m.scheme_id, m.scheme_code, m.scheme_name, a.amc_name,
                      c.category_name, s.subcategory_name, m.plan_type, m.option_type
@@ -929,7 +939,7 @@ def mutual_fund_compare(scheme_codes: list[str], metric_period: str = "1Y") -> l
         return []
     if len(codes) > 10:
         raise ValueError("compare at most 10 schemes")
-    frame = _query(
+    frame = _mf_query(
         """WITH schemes AS (
               SELECT m.scheme_id, m.scheme_code, m.scheme_name, a.amc_name, c.category_name,
                      s.subcategory_name, m.plan_type, m.option_type, m.benchmark_index_id
@@ -970,20 +980,30 @@ def mutual_fund_compare(scheme_codes: list[str], metric_period: str = "1Y") -> l
                    lm.sortino, lm.maximum_drawdown, lm.alpha, lm.beta, lm.available, lm.reason,
                    lm.risk_free_rate, lm.calculation_version,
                    le.aum, le.expense_ratio, le.exit_load, le.fund_manager,
-                   i.index_code, i.index_name
+                   p.benchmark_index_id
             FROM schemes p
             LEFT JOIN latest_metrics lm ON lm.scheme_id=p.scheme_id
             LEFT JOIN latest_enrichment le ON le.scheme_id=p.scheme_id
-            LEFT JOIN latest_nav ln ON ln.scheme_id=p.scheme_id
-            LEFT JOIN market_data.index_reference i ON i.index_id=p.benchmark_index_id""",
+            LEFT JOIN latest_nav ln ON ln.scheme_id=p.scheme_id""",
         (codes, metric_period),
     )
     by_code = {row["scheme_code"]: row for row in frame.to_dict(orient="records")}
+    index_ids = [row.get("benchmark_index_id") for row in by_code.values() if row.get("benchmark_index_id")]
+    index_by_id = {}
+    if index_ids:
+        index_frame = _query(
+            "SELECT index_id, index_code, index_name FROM market_data.index_reference WHERE index_id = ANY(%s)",
+            (index_ids,),
+        )
+        index_by_id = {row["index_id"]: row for row in index_frame.to_dict(orient="records")}
     rows = []
     for code in codes:
         item = by_code.get(code)
         if item is None:
             continue
+        index_row = index_by_id.get(item.get("benchmark_index_id")) or {}
+        item["index_code"] = index_row.get("index_code")
+        item["index_name"] = index_row.get("index_name")
         bench_code = item.get("index_code")
         rows.append({
             "scheme_code": item.get("scheme_code"),
@@ -1041,10 +1061,10 @@ def stock_history(symbol: str, from_date=None, to_date=None) -> pd.DataFrame:
     )
 
 def mutual_fund_history(scheme_code: str, from_date=None, to_date=None) -> pd.DataFrame:
-    return _query("SELECT h.nav_date AS date,h.nav FROM market_data.mutual_fund_nav_history h JOIN market_data.mutual_fund_reference m ON m.scheme_id=h.scheme_id WHERE m.scheme_code=%s AND (%s IS NULL OR h.nav_date >= %s) AND (%s IS NULL OR h.nav_date <= %s) ORDER BY h.nav_date", (scheme_code, from_date, from_date, to_date, to_date))
+    return _mf_query("SELECT h.nav_date AS date,h.nav FROM market_data.mutual_fund_nav_history h JOIN market_data.mutual_fund_reference m ON m.scheme_id=h.scheme_id WHERE m.scheme_code=%s AND (%s IS NULL OR h.nav_date >= %s) AND (%s IS NULL OR h.nav_date <= %s) ORDER BY h.nav_date", (scheme_code, from_date, from_date, to_date, to_date))
 
 def mutual_fund_metric_snapshots(scheme_code: str) -> list[dict]:
-    frame = _query(
+    frame = _mf_query(
         f"""SELECT x.as_of_date,x.metric_period,x.current_nav,x.trailing_return,x.cagr,
         x.rolling_latest,x.rolling_min,x.rolling_max,x.rolling_median,
         x.standard_deviation,x.sharpe,x.sortino,x.maximum_drawdown,x.alpha,x.beta,
@@ -1058,7 +1078,7 @@ def mutual_fund_metric_snapshots(scheme_code: str) -> list[dict]:
     return frame.to_dict(orient="records")
 
 def mutual_fund_enrichment(scheme_code: str) -> list[dict]:
-    frame = _query("""SELECT e.as_of_date,e.aum,e.expense_ratio,e.exit_load,e.yield_to_maturity,
+    frame = _mf_query("""SELECT e.as_of_date,e.aum,e.expense_ratio,e.exit_load,e.yield_to_maturity,
         e.yield_to_maturity_unit,e.fund_manager,e.rating,e.fund_house,e.scheme_type,
         e.scheme_category,e.scheme_start_date,e.provider_status,e.warnings
         FROM market_data.mutual_fund_enrichment e
@@ -1068,7 +1088,7 @@ def mutual_fund_enrichment(scheme_code: str) -> list[dict]:
         return frame.to_dict(orient="records")
     # Reference metadata is still useful when optional enrichment has not been
     # fetched yet, so the fund-facts panel never appears blank.
-    fallback = _query("""SELECT m.scheme_code,m.scheme_name,a.amc_name AS fund_house,
+    fallback = _mf_query("""SELECT m.scheme_code,m.scheme_name,a.amc_name AS fund_house,
         c.category_name AS scheme_category,s.subcategory_name,
         m.plan_type,m.option_type,'REFERENCE' AS provider_status
         FROM market_data.mutual_fund_reference m
@@ -1079,15 +1099,35 @@ def mutual_fund_enrichment(scheme_code: str) -> list[dict]:
     return fallback.to_dict(orient="records")
 
 def mutual_fund_benchmark(scheme_code: str):
-    frame = _query("""SELECT i.index_id,i.index_code,i.index_name,m.benchmark_index_id
+    frame = _mf_query(
+        """SELECT m.benchmark_index_id
         FROM market_data.mutual_fund_reference m
-        LEFT JOIN market_data.index_reference i ON i.index_id=m.benchmark_index_id
-        WHERE m.scheme_code=%s""", (scheme_code,))
-    return None if frame.empty else frame.iloc[0].to_dict()
+        WHERE m.scheme_code=%s""",
+        (scheme_code,),
+    )
+    if frame.empty:
+        return None
+    benchmark_id = frame.iloc[0]["benchmark_index_id"]
+    payload = {
+        "index_id": None,
+        "index_code": None,
+        "index_name": None,
+        "benchmark_index_id": benchmark_id,
+    }
+    if not benchmark_id:
+        return payload
+    index_frame = _query(
+        "SELECT index_id, index_code, index_name FROM market_data.index_reference WHERE index_id=%s",
+        (benchmark_id,),
+    )
+    if not index_frame.empty:
+        payload.update(index_frame.iloc[0].to_dict())
+        payload["benchmark_index_id"] = benchmark_id
+    return payload
 
 
 def _disclosure_holdings(disclosure_id) -> list[dict]:
-    frame = _query(
+    frame = _mf_query(
         """SELECT security_name, isin, sector, market_cap_bucket, instrument_type, weight_pct
            FROM market_data.mutual_fund_portfolio_holdings
            WHERE disclosure_id=%s ORDER BY weight_pct DESC, security_name""",
@@ -1097,7 +1137,7 @@ def _disclosure_holdings(disclosure_id) -> list[dict]:
 
 
 def _latest_disclosures(scheme_code: str, limit: int = 2) -> list[dict]:
-    frame = _query(
+    frame = _mf_query(
         """SELECT d.disclosure_id, d.as_of_date, d.source_name, d.equity_pct, d.debt_pct,
                   d.cash_pct, d.other_pct, d.warnings
            FROM market_data.mutual_fund_portfolio_disclosures d
@@ -1263,7 +1303,7 @@ def mutual_fund_managers(scheme_code: str) -> dict:
     detail = mutual_fund_detail(scheme_code)
     if detail is None:
         return None
-    frame = _query(
+    frame = _mf_query(
         """SELECT a.manager_name, a.start_date, a.end_date, a.is_current, a.source_name
            FROM market_data.mutual_fund_manager_assignments a
            JOIN market_data.mutual_fund_reference m ON m.scheme_id=a.scheme_id
@@ -1295,12 +1335,15 @@ def mutual_fund_managers(scheme_code: str) -> dict:
     }
 
 def mutual_fund_benchmark_history(scheme_code: str) -> list[dict]:
+    bench = mutual_fund_benchmark(scheme_code)
+    index_id = None if not bench else (bench.get("index_id") or bench.get("benchmark_index_id"))
+    if not index_id:
+        return []
     return _index_history_query(
         lambda d, c, volume_expr: f'''SELECT h.{quote_identifier(d)} AS date,h.open,h.high,h.low,h.{quote_identifier(c)} AS close,{volume_expr}
         FROM market_data.index_daily_history h
-        JOIN market_data.mutual_fund_reference m ON m.benchmark_index_id=h.index_id
-        WHERE m.scheme_code=%s ORDER BY h.{quote_identifier(d)}''',
-        (scheme_code,),
+        WHERE h.index_id=%s ORDER BY h.{quote_identifier(d)}''',
+        (index_id,),
     ).to_dict(orient="records")
 
 def benchmark_list() -> list[dict]:
@@ -1448,7 +1491,7 @@ def benchmark_snapshot(codes: list[str] | None = None) -> list[dict]:
 
 
 def _index_history_query(sql_builder, params=()) -> pd.DataFrame:
-    with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15) as connection:
+    with stock_connect() as connection:
         with connection.cursor() as cursor:
             date_column, close_column = resolve_index_history_columns(cursor)
             cursor.execute(

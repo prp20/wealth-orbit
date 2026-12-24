@@ -36,6 +36,13 @@ def database_url() -> str:
     return url.replace("postgresql+asyncpg://", "postgresql://").replace("+asyncpg", "")
 
 
+def mf_database_url() -> str:
+    url = os.environ.get("MF_DATABASE_URL")
+    if not url:
+        raise SystemExit("ERROR: MF_DATABASE_URL environment variable is not set.")
+    return url.replace("postgresql+asyncpg://", "postgresql://").replace("+asyncpg", "")
+
+
 def normalize_limit(limit: int | None) -> int | None:
     """Return a non-negative row cap, or None when unlimited."""
     if limit is None:
@@ -82,9 +89,16 @@ def connect():
         raise SystemExit(f"ERROR: could not connect for seed ({sanitize_seed_error(exc)})") from None
 
 
-def assert_database_writable() -> None:
+def mf_connect():
+    try:
+        return psycopg2.connect(mf_database_url(), connect_timeout=30)
+    except Exception as exc:
+        raise SystemExit(f"ERROR: could not connect for fund seed ({sanitize_seed_error(exc)})") from None
+
+
+def assert_database_writable(connection_factory=connect) -> None:
     """Fail fast when Postgres rejects writes (common Supabase quota/pause mode)."""
-    with connect() as connection:
+    with connection_factory() as connection:
         with connection.cursor() as cur:
             cur.execute("SHOW transaction_read_only")
             if cur.fetchone()[0] == "on":

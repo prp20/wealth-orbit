@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 
-from _db import assert_database_writable, connect, ensure_project_paths
+from _db import assert_database_writable, connect, ensure_project_paths, mf_connect
 
 ensure_project_paths()
 
@@ -73,11 +73,13 @@ def trim(*, years: int = DEFAULT_YEARS, dry_run: bool = False, vacuum: bool = Fa
                 (cutoff,),
             )
             old_index = cur.fetchone()[0]
-            cur.execute(
-                "SELECT COUNT(*) FROM market_data.mutual_fund_nav_history WHERE nav_date < %s",
-                (cutoff,),
-            )
-            old_nav = cur.fetchone()[0]
+            with mf_connect() as mf_connection:
+                with mf_connection.cursor() as mf_cur:
+                    mf_cur.execute(
+                        "SELECT COUNT(*) FROM market_data.mutual_fund_nav_history WHERE nav_date < %s",
+                        (cutoff,),
+                    )
+                    old_nav = mf_cur.fetchone()[0]
             old_fundamentals = count_surplus_fundamental_periods(cur)
 
             print(f"  stock_daily_prices older than cutoff: {old_prices:,}")
@@ -138,10 +140,13 @@ def trim(*, years: int = DEFAULT_YEARS, dry_run: bool = False, vacuum: bool = Fa
                 )
             if old_nav:
                 print("  Deleting old mutual_fund_nav_history…", flush=True)
-                cur.execute(
-                    "DELETE FROM market_data.mutual_fund_nav_history WHERE nav_date < %s",
-                    (cutoff,),
-                )
+                with mf_connect() as mf_connection:
+                    with mf_connection.cursor() as mf_cur:
+                        mf_cur.execute(
+                            "DELETE FROM market_data.mutual_fund_nav_history WHERE nav_date < %s",
+                            (cutoff,),
+                        )
+                    mf_connection.commit()
             connection.commit()
 
             size = None
