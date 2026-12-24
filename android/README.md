@@ -4,10 +4,14 @@ Lightweight Kotlin + Jetpack Compose client (`minSdk = 24`).
 
 ## What this app does
 
-- Setup: paste a **restricted session pooler URL** (market SELECT-only role), encryption secret, `VAULT_USER_ID`, optional Groq key
-- Portfolio: decrypt the single vault document on device
-- Market: read-only index / quote SELECTs (no sync jobs)
-- Agent: optional Groq chat with a local `skill.md`
+- Setup: paste a **restricted session pooler URL** (market SELECT-only role with vault INSERT/UPDATE), encryption secret, `VAULT_USER_ID`, optional Groq key
+- Home, Explore, Portfolio, Spend, Watchlist, and Learn tabs
+- Portfolio: decrypt the vault document on device; Excel holdings imported on the phone stay visible beside vault holdings
+- Phone trades write encrypted vault snapshots with optimistic versioning; PC pull/push must stay in sync
+- Spend: on-device Axio import and SMS review; confirmed investment SMS stay pending until instrument, quantity, and price are filled, then write the vault first
+- Market: read-only stock, fund, index, history, fundamentals, technicals, and screener SELECTs
+- Local watchlist plus a small cache of the last successful screens for offline viewing
+- Learn: bundled glossary and optional Groq chat. Asking about your data sends decrypted portfolio context to Groq.
 
 ## What this app does **not** do
 
@@ -34,6 +38,8 @@ Unit tests:
 ## Secrets
 
 Store only in EncryptedSharedPreferences after setup — never commit pooler passwords, encryption secrets, or Groq keys.
+
+Spend, SMS bodies, and Excel holdings stay in app-private files on the phone.
 
 ### Transfer from PC without retyping
 

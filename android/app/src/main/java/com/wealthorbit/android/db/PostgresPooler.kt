@@ -60,6 +60,23 @@ object PostgresPooler {
         }
     }
 
+    fun openVault(config: AppConfig): Connection {
+        val conn = open(config.poolerUrl)
+        conn.prepareStatement("SELECT set_config('app.vault_user_id', ?, false)").use { stmt ->
+            stmt.setString(1, config.vaultUserId)
+            stmt.executeQuery().close()
+        }
+        return conn
+    }
+
+    fun restrictAgent(conn: Connection) {
+        runCatching {
+            conn.createStatement().use { it.execute("SET ROLE wealth_orbit_android_agent") }
+        }.onFailure {
+            Log.w(TAG, "agent role unavailable; SQL allowlist still applies: ${it.message}")
+        }
+    }
+
     fun formatThrowable(t: Throwable): String {
         val parts = mutableListOf<String>()
         var cur: Throwable? = t

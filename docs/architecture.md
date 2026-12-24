@@ -72,10 +72,10 @@ flowchart TB
 | `portfolio-service/backend/market_data/` | Ingestion, retention caps, instrument add |
 | `portfolio-service/backend/screen_plugins/` | User screen lifecycle |
 | `frontend-react` | Pages, React Query to `/api/v1` (incl. Vault settings) |
-| `android/` | Kotlin Compose client: setup, vault decrypt, RO market, Groq |
+| `android/` | Kotlin Compose client: setup, vault decrypt/write, spend/SMS, Excel import, RO market, Groq |
 | `screens/stock/` | Operator-authored filter plugins |
 | `migrations/` | Alembic revisions targeting Postgres only |
-| `.github/workflows/` | Scheduled `market_data` incremental refresh |
+| `.github/workflows/` | Scheduled `market_data` index and stock refresh (`--skip-funds`) |
 
 ## Authentication
 

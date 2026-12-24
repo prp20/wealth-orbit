@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wealth Orbit — Android UI mockups</title>
+  <style>
+    :root {
+      --ink: #10211c;
+      --muted: #5d6f68;
+      --line: #e4ece8;
+      --paper: #f3f6f4;
+      --card: #ffffff;
+      --pine: #0c6b52;
+      --mint: #1fbf8a;
+      --up: #0b8f5a;
+      --up-bg: #e5f7ee;
+      --down: #d23b3b;
+      --down-bg: #fdecec;
+      --gold: #c9842a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, #d7efe6 0, transparent 32%),
+        radial-gradient(circle at 90% 8%, #e7eef8 0, transparent 28%),
+        #e7ece9;
+      color: var(--ink);
+    }
+    .page { max-width: 1500px; margin: 0 auto; padding: 28px 20px 72px; }
+    h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.6px; }
+    .intro, .refs { max-width: 980px; color: #3d524b; line-height: 1.55; }
+    .refs { font-size: 14px; }
+    .note {
+      max-width: 980px;
+      background: #fff8e8;
+      border: 1px solid #f0d7a2;
+      color: #5c4308;
+      border-radius: 14px;
+      padding: 12px 14px;
+      line-height: 1.5;
+      font-size: 14px;
+      margin: 14px 0 18px;
+    }
+    .toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+    .toc a {
+      text-decoration: none;
+      color: var(--pine);
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(390px, 1fr));
+      gap: 36px 28px;
+      align-items: start;
+    }
+    .shot h2 { margin: 0 0 6px; font-size: 17px; }
+    .shot p { margin: 0 0 12px; color: #3d524b; font-size: 13px; line-height: 1.45; }
+    .phone {
+      width: 372px;
+      height: 780px;
+      background: var(--paper);
+      border: 11px solid #12201c;
+      border-radius: 40px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 22px 50px rgba(16, 33, 28, 0.18);
+      position: relative;
+    }
+    .status {
+      height: 34px;
+      padding: 10px 20px 0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      color: #31443e;
+    }
+    .screen {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 2px 14px 8px;
+    }
+    .scroll { overflow: hidden; flex: 1; min-height: 0; }
+    .hello { color: var(--muted); font-size: 12px; font-weight: 650; margin: 2px 2px 0; }
+    .title-row { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 10px; }
+    .title-row h3 { margin: 0; font-size: 24px; letter-spacing: -0.5px; }
+    .avatar, .icon-btn {
+      width: 36px; height: 36px; border-radius: 18px;
+      display: grid; place-items: center;
+      background: white; border: 1px solid var(--line);
+      font-size: 14px; font-weight: 700; color: var(--pine);
+    }
+    .search {
+      display: flex; align-items: center; gap: 8px;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 14px;
+      box-shadow: 0 6px 16px rgba(16, 33, 28, 0.04);
+      margin-bottom: 10px;
+    }
+    .hero {
+      background: linear-gradient(145deg, #0d3b30 0%, #0c6b52 58%, #14946c 100%);
+      color: white;
+      border-radius: 22px;
+      padding: 16px 16px 14px;
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero:after {
+      content: "";
+      position: absolute;
+      right: -20px; top: -24px;
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.08);
+    }
+    .hero small { opacity: 0.8; font-size: 12px; }
+    .hero .amt { font-size: 30px; font-weight: 750; letter-spacing: -0.8px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+    .hero .sub { opacity: 0.82; font-size: 12px; }
+    .alloc { display: flex; gap: 8px; margin-top: 12px; }
+    .alloc span {
+      background: rgba(255,255,255,0.14);
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .pulse {
+      display: flex; gap: 8px; overflow: hidden; margin-bottom: 8px;
+    }
+    .pulse .card {
+      min-width: 108px;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px;
+    }
+    .pulse small { color: var(--muted); font-size: 11px; font-weight: 650; }
+    .pulse strong { display: block; margin-top: 4px; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .section {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin: 12px 2px 6px;
+    }
+    .section b { font-size: 14px; }
+    .section span { color: var(--pine); font-size: 12px; font-weight: 700; }
+    .row {
+      display: grid;
+      grid-template-columns: 40px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .logo {
+      width: 40px; height: 40px; border-radius: 14px;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 800; color: white;
+      letter-spacing: -0.3px;
+    }
+    .name { font-weight: 700; font-size: 14px; }
+    .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .right { text-align: right; }
+    .val { font-weight: 750; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .pill {
+      display: inline-block;
+      margin-top: 3px;
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 750;
+    }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .pill.up { background: var(--up-bg); }
+    .pill.down { background: var(--down-bg); }
+    .spark { width: 52px; height: 22px; display: block; margin: 2px 0 0 auto; }
+    .nav {
+      height: 68px;
+      background: rgba(255,255,255,0.94);
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      align-items: center;
+      text-align: center;
+      font-size: 10px;
+      color: #7a8b84;
+      font-weight: 700;
+    }
+    .nav svg { width: 20px; height: 20px; display: block; margin: 0 auto 3px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .nav .active { color: var(--pine); }
+    .nav .active svg { fill: rgba(12, 107, 82, 0.12); }
+    .chips { display: flex; gap: 8px; overflow: hidden; margin-bottom: 10px; }
+    .chip {
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #3d524b;
+      white-space: nowrap;
+    }
+    .chip.on { background: var(--ink); border-color: var(--ink); color: white; }
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      background: #e7eeea;
+      border-radius: 14px;
+      padding: 4px;
+      margin-bottom: 10px;
+    }
+    .seg span {
+      text-align: center;
+      padding: 8px 0;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 750;
+      color: var(--muted);
+    }
+    .seg .on { background: white; color: var(--ink); box-shadow: 0 2px 8px rgba(16,33,28,0.06); }
+    .movers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+    .mover {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px;
+    }
+    .mover b { display: block; font-size: 13px; }
+    .mover strong { display: block; margin-top: 6px; font-size: 15px; }
+    .collections { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .coll {
+      border-radius: 16px;
+      padding: 12px;
+      min-height: 74px;
+      color: white;
+    }
+    .coll b { display: block; font-size: 13px; }
+    .coll small { opacity: 0.85; font-size: 11px; }
+    .c1 { background: linear-gradient(145deg, #0c6b52, #1aa978); }
+    .c2 { background: linear-gradient(145deg, #1d4e89, #3d7ec4); }
+    .c3 { background: linear-gradient(145deg, #8a4b12, #d0893a); }
+    .c4 { background: linear-gradient(145deg, #3d3558, #6b5b95); }
+    .chart {
+      height: 132px;
+      border-radius: 16px;
+      background: white;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .chart svg { width: 100%; height: 100%; display: block; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .stat small { display: block; color: var(--muted); font-size: 11px; }
+    .stat strong { display: block; margin-top: 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .price { font-size: 28px; font-weight: 780; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
+    .tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--line); margin: 8px 0; }
+    .tabs span { padding: 8px 0; font-size: 13px; color: var(--muted); font-weight: 700; }
+    .tabs .on { color: var(--pine); border-bottom: 2px solid var(--pine); }
+    .card {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .btn {
+      display: block; text-align: center;
+      background: var(--pine); color: white;
+      border-radius: 14px; padding: 13px;
+      font-weight: 750; font-size: 14px; margin-top: 8px;
+    }
+    .btn.secondary { background: white; color: var(--pine); border: 1px solid var(--line); }
+    .field {
+      background: white; border: 1px solid var(--line);
+      border-radius: 14px; padding: 11px 12px; margin-bottom: 8px;
+    }
+    .field small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+    .field div { font-size: 13px; color: #3d524b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bubble {
+      max-width: 86%; border-radius: 18px; padding: 10px 12px;
+      font-size: 13px; line-height: 1.45; margin-bottom: 8px;
+    }
+    .bubble.user { margin-left: auto; background: var(--pine); color: white; border-bottom-right-radius: 5px; }
+    .bubble.bot { background: white; border: 1px solid var(--line); border-bottom-left-radius: 5px; }
+    .compare {
+      display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 6px;
+      padding: 10px 4px; border-bottom: 1px solid var(--line);
+      font-size: 12px; align-items: center;
+    }
+    .compare span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+    .bar { height: 8px; border-radius: 99px; background: #e4ece8; overflow: hidden; margin-top: 8px; }
+    .bar i { display: block; height: 100%; background: linear-gradient(90deg, #0c6b52, #1fbf8a); }
+    .offline {
+      background: #fff4d8; color: #8a5a00; border-radius: 12px;
+      padding: 8px 10px; font-size: 12px; font-weight: 700; margin-bottom: 10px;
+    }
+    .cache {
+      background: #e7f6ef; color: var(--pine); border-radius: 12px;
+      padding: 8px 10px; font-size: 12px; font-weight: 700; margin-bottom: 10px;
+      display: flex; justify-content: space-between;
+    }
+    .back { font-size: 22px; margin-right: 2px; }
+    .sub { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+    .link { color: var(--pine); font-weight: 750; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>Wealth Orbit — Android UI mockups</h1>
+    <p class="intro">
+      Revised phone screens. The earlier gallery was a flat list of rows. These screens follow patterns people already use every day in Indian investing apps: a hero number, market pulse, ticker marks, sparklines, fund collections, and a five-tab bar. Sample figures are illustrative.
+    </p>
+    <p class="refs">
+      Design references: Groww Explore and Holdings (market desk, watchlist, fund collections), Zerodha Kite marketwatch (dense quote rows and chart-first detail), and common fintech home patterns (one hero figure, sparkline, green/red reserved for change, labeled bottom navigation). Wealth Orbit stays a research app, so there are no Buy or Sell buttons.
+    </p>
+    <div class="note">
+      Data assumption: the phone does not need the PC. It reads Supabase and keeps a local copy labeled with an as-of time. A full 10-year mirror of every instrument is not the default download. Buy / Hold / Avoid is not shown because that stance layer is not in the shipped app. Portfolio figures stay cost basis until mark-to-market exists.
+    </div>
+    <nav class="toc">
+      <a href="#setup">Setup</a>
+      <a href="#home">Home</a>
+      <a href="#explore">Explore stocks</a>
+      <a href="#funds">Explore funds</a>
+      <a href="#screener">Screener</a>
+      <a href="#stock">Stock overview</a>
+      <a href="#fundamentals">Fundamentals</a>
+      <a href="#technicals">Technicals</a>
+      <a href="#fund">Fund detail</a>
+      <a href="#compare">Compare</a>
+      <a href="#indexes">Indexes</a>
+      <a href="#portfolio">Portfolio</a>
+      <a href="#transactions">Transactions</a>
+      <a href="#watchlist">Watchlist</a>
+      <a href="#learn">Learn</a>
+      <a href="#settings">Settings</a>
+      <a href="#offline">Offline</a>
+    </nav>
+
+    <div class="gallery">
+
+      <section class="shot" id="setup">
+        <h2>1. Setup</h2>
+        <p>First launch stays calm, but the brand and the next action are obvious. Import from the PC so secrets are not typed by hand.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="hero">
+              <small>Wealth Orbit</small>
+              <div class="amt" style="font-size:26px">Your market desk</div>
+              <div class="sub">Stocks, funds, and your portfolio on this phone. The PC does not need to stay on.</div>
+            </div>
+            <div class="btn secondary">Import setup file</div>
+            <div class="section"><b>Connection</b></div>
+            <div class="field"><small>Restricted pooler URL</small><div>postgresql://wealth_orbit_android:••••@pooler…</div></div>
+            <div class="field"><small>Portfolio encryption secret</small><div>••••••••••••••••</div></div>
+            <div class="field"><small>Vault user ID</small><div>7c1e…4a90</div></div>
+            <div class="field"><small>Groq API key · optional</small><div>Used only by Learn</div></div>
+            <div class="btn">Test connection and continue</div>
+            <p class="sub" style="margin-top:10px">Never paste the PC superuser database URL.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="home">
+        <h2>2. Home</h2>
+        <p>Daily open: invested amount first, then market pulse, then the watchlist with sparklines. One search covers stocks and funds.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="hello">Wednesday · markets closed</div>
+            <div class="title-row"><h3>Home</h3><div class="avatar">P</div></div>
+            <div class="search">⌕ &nbsp; Search stocks or mutual funds</div>
+            <div class="hero">
+              <small>Invested</small>
+              <div class="amt">₹4,82,350</div>
+              <div class="sub">12 holdings · cost basis · market value not available yet</div>
+              <div class="alloc"><span>Funds 62%</span><span>Stocks 38%</span></div>
+            </div>
+            <div class="cache"><span>Saved on phone · 22 Dec, 6:10 pm</span><span>Refresh</span></div>
+            <div class="section"><b>Market pulse</b><span>See all</span></div>
+            <div class="pulse">
+              <div class="card"><small>NIFTY 50</small><strong>24,180</strong><span class="pill up">+0.42%</span></div>
+              <div class="card"><small>SENSEX</small><strong>79,640</strong><span class="pill up">+0.38%</span></div>
+              <div class="card"><small>BANK NIFTY</small><strong>51,220</strong><span class="pill down">−0.15%</span></div>
+            </div>
+            <div class="section"><b>Watchlist</b><span>Edit</span></div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">Reliance Industries</div></div>
+              <div class="right"><div class="val">₹1,284.50</div><span class="pill up">+1.12%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">PP</div>
+              <div><div class="name">Parag Parikh Flexi Cap</div><div class="meta">Fund · NAV 22 Dec</div></div>
+              <div class="right"><div class="val">₹86.42</div><span class="pill up">1Y +18.4%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">HD</div>
+              <div><div class="name">HDFCBANK</div><div class="meta">HDFC Bank</div></div>
+              <div class="right"><div class="val">₹1,712.20</div><span class="pill down">−0.34%</span></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="active"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="explore">
+        <h2>3. Explore — stocks</h2>
+        <p>Groww-style market desk: movers first, then the catalog. Rows keep price, change, and a small trend.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Explore</h3><span class="link">Screener</span></div>
+            <div class="seg"><span class="on">Stocks</span><span>Funds</span><span>Indexes</span></div>
+            <div class="search">⌕ &nbsp; Symbol or company</div>
+            <div class="section"><b>Top movers</b><span>Today</span></div>
+            <div class="movers">
+              <div class="mover"><b>TATAMOTORS</b><strong>₹782.40</strong><span class="pill up">+1.84%</span></div>
+              <div class="mover"><b>INFY</b><strong>₹1,842.75</strong><span class="pill down">−0.61%</span></div>
+            </div>
+            <div class="chips">
+              <span class="chip on">All</span><span class="chip">Large cap</span><span class="chip">IT</span><span class="chip">Banks</span>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">Energy · Large cap</div></div>
+              <div class="right"><div class="val">₹1,284.50</div><span class="pill up">+1.12%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">TC</div>
+              <div><div class="name">TCS</div><div class="meta">IT · Large cap</div></div>
+              <div class="right"><div class="val">₹4,126.00</div><span class="pill up">+0.28%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#3d3558">IN</div>
+              <div><div class="name">INFY</div><div class="meta">IT · Large cap</div></div>
+              <div class="right"><div class="val">₹1,842.75</div><span class="pill down">−0.61%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">HD</div>
+              <div><div class="name">HDFCBANK</div><div class="meta">Banks · Large cap</div></div>
+              <div class="right"><div class="val">₹1,712.20</div><span class="pill down">−0.34%</span></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div class="active"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="funds">
+        <h2>4. Explore — mutual funds</h2>
+        <p>Collections help a beginner start. The list underneath still shows NAV and one-year return for comparison.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Explore</h3><span class="link">Compare</span></div>
+            <div class="seg"><span>Stocks</span><span class="on">Funds</span><span>Indexes</span></div>
+            <div class="search">⌕ &nbsp; Fund name or scheme code</div>
+            <div class="section"><b>Collections</b></div>
+            <div class="collections">
+              <div class="coll c1"><b>Index funds</b><small>Low cost · Nifty trackers</small></div>
+              <div class="coll c2"><b>Flexi cap</b><small>One fund, many caps</small></div>
+              <div class="coll c3"><b>Small cap</b><small>Higher risk, longer view</small></div>
+              <div class="coll c4"><b>Debt</b><small>Steadier, lower return</small></div>
+            </div>
+            <div class="section"><b>Popular funds</b></div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">PP</div>
+              <div><div class="name">Parag Parikh Flexi Cap</div><div class="meta">Direct growth · Flexi cap</div></div>
+              <div class="right"><div class="val">₹86.42</div><span class="pill up">1Y +18.4%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">UT</div>
+              <div><div class="name">UTI Nifty 50 Index</div><div class="meta">Direct growth · Index</div></div>
+              <div class="right"><div class="val">₹164.28</div><span class="pill up">1Y +12.7%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">SB</div>
+              <div><div class="name">SBI Small Cap</div><div class="meta">Direct growth · Small cap</div></div>
+              <div class="right"><div class="val">₹178.55</div><span class="pill up">1Y +21.3%</span></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div class="active"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="screener">
+        <h2>5. Stock screener</h2>
+        <p>Preset screens stay visible as cards. Filters are chips, and matches use the same quote row as Explore.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> Screener</h3></div>
+            <div class="chips"><span class="chip on">Quality value</span><span class="chip">GARP</span><span class="chip">Dividend</span></div>
+            <div class="card">
+              <div class="name">Quality value</div>
+              <p class="sub" style="margin:4px 0 0">Profitable companies at a reasonable valuation, from stored metrics.</p>
+              <div class="chips" style="margin:10px 0 0"><span class="chip">P/E ≤ 25</span><span class="chip">ROE ≥ 15%</span><span class="chip">Edit</span></div>
+            </div>
+            <p class="sub">18 matches · metrics as of 22 Dec</p>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">IT</div>
+              <div><div class="name">ITC</div><div class="meta">P/E 24.1 · ROE 28.6%</div></div>
+              <div class="right"><div class="val">₹468.10</div><span class="pill up">+0.19%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">HC</div>
+              <div><div class="name">HCLTECH</div><div class="meta">P/E 23.8 · ROE 24.2%</div></div>
+              <div class="right"><div class="val">₹1,856.30</div><span class="pill up">+0.44%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">CO</div>
+              <div><div class="name">COALINDIA</div><div class="meta">P/E 7.4 · ROE 48.1%</div></div>
+              <div class="right"><div class="val">₹392.60</div><span class="pill down">−0.22%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#3d3558">PG</div>
+              <div><div class="name">POWERGRID</div><div class="meta">P/E 17.2 · ROE 18.9%</div></div>
+              <div class="right"><div class="val">₹312.45</div><span class="pill up">+0.31%</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="stock">
+        <h2>6. Stock detail — overview</h2>
+        <p>Kite-like quote header, then a filled chart. Fundamentals and technicals stay one tap away.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> RELIANCE</h3><span class="link">☆ Watch</span></div>
+            <div class="name">Reliance Industries</div>
+            <p class="sub">NSE · Energy · Oil and gas</p>
+            <div class="price">₹1,284.50 <span class="pill up">+1.12%</span></div>
+            <p class="sub">Price as of 22 Dec 2026</p>
+            <div class="tabs"><span class="on">Overview</span><span>Fundamentals</span><span>Technicals</span></div>
+            <div class="chips"><span class="chip">1M</span><span class="chip">6M</span><span class="chip on">1Y</span><span class="chip">5Y</span><span class="chip">10Y</span></div>
+            <div class="chart">
+              <svg viewBox="0 0 340 132" preserveAspectRatio="none">
+                <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fbf8a" stop-opacity="0.35"/><stop offset="1" stop-color="#1fbf8a" stop-opacity="0"/></linearGradient></defs>
+                <path d="M0 98 C40 92, 70 96, 100 78 S160 70, 190 52 S250 48, 280 34 S320 30, 340 22 L340 132 L0 132 Z" fill="url(#g1)"/>
+                <path d="M0 98 C40 92, 70 96, 100 78 S160 70, 190 52 S250 48, 280 34 S320 30, 340 22" fill="none" stroke="#0c6b52" stroke-width="2.5"/>
+              </svg>
+            </div>
+            <div class="stats">
+              <div class="stat"><small>52W high</small><strong>₹1,418.00</strong></div>
+              <div class="stat"><small>52W low</small><strong>₹1,112.40</strong></div>
+              <div class="stat"><small>Market cap</small><strong>₹17.4 L Cr</strong></div>
+              <div class="stat"><small>P/E</small><strong>24.8</strong></div>
+              <div class="stat"><small>P/B</small><strong>2.1</strong></div>
+              <div class="stat"><small>Div yield</small><strong>0.4%</strong></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="fundamentals">
+        <h2>7. Stock detail — fundamentals</h2>
+        <p>Two periods side by side, then return and shareholding cards. Labels stay plain.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> RELIANCE</h3><span class="link">☆ Watch</span></div>
+            <div class="tabs"><span>Overview</span><span class="on">Fundamentals</span><span>Technicals</span></div>
+            <div class="chips"><span class="chip on">Consolidated</span><span class="chip">Standalone</span><span class="chip on">Annual</span><span class="chip">Quarterly</span></div>
+            <div class="card">
+              <div class="compare"><b>Metric</b><span>FY24</span><span>FY25</span></div>
+              <div class="compare"><span>Revenue</span><span>₹9.0 L Cr</span><span>₹9.6 L Cr</span></div>
+              <div class="compare"><span>Net profit</span><span>₹69,621 Cr</span><span>₹69,648 Cr</span></div>
+              <div class="compare"><span>EPS</span><span>₹51.4</span><span>₹51.5</span></div>
+            </div>
+            <div class="stats">
+              <div class="stat"><small>ROE</small><strong>8.9%</strong></div>
+              <div class="stat"><small>ROCE</small><strong>9.7%</strong></div>
+              <div class="stat"><small>Debt / equity</small><strong>0.44</strong></div>
+              <div class="stat"><small>Book value</small><strong>₹612</strong></div>
+            </div>
+            <div class="section"><b>Shareholding</b></div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>Promoters</span><b>50.3%</b></div>
+              <div class="bar"><i style="width:50%"></i></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;margin-top:10px"><span>FII</span><b>21.8%</b></div>
+              <div class="bar"><i style="width:22%;background:#3d7ec4"></i></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;margin-top:10px"><span>DII</span><b>17.1%</b></div>
+              <div class="bar"><i style="width:17%;background:#d0893a"></i></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="technicals">
+        <h2>8. Stock detail — technicals</h2>
+        <p>Latest indicator snapshot in cards. Missing values stay blank rather than showing zero.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> RELIANCE</h3><span class="link">☆ Watch</span></div>
+            <div class="tabs"><span>Overview</span><span>Fundamentals</span><span class="on">Technicals</span></div>
+            <p class="sub">Latest trading day · 22 Dec 2026. Calculated from stored prices.</p>
+            <div class="section"><b>Moving averages</b></div>
+            <div class="stats">
+              <div class="stat"><small>SMA 20</small><strong>₹1,261.4</strong></div>
+              <div class="stat"><small>SMA 50</small><strong>₹1,238.9</strong></div>
+              <div class="stat"><small>SMA 200</small><strong>₹1,196.2</strong></div>
+              <div class="stat"><small>EMA 20</small><strong>₹1,266.0</strong></div>
+            </div>
+            <div class="section"><b>Momentum</b></div>
+            <div class="stats">
+              <div class="stat"><small>RSI 14</small><strong>58.4</strong></div>
+              <div class="stat"><small>MACD</small><strong>6.12</strong></div>
+              <div class="stat"><small>Bollinger upper</small><strong>₹1,310</strong></div>
+              <div class="stat"><small>Bollinger lower</small><strong>₹1,214</strong></div>
+            </div>
+            <div class="section"><b>Peers</b></div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">ON</div>
+              <div><div class="name">ONGC</div><div class="meta">P/E 8.1</div></div>
+              <div class="right"><div class="val">₹246.80</div></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">BP</div>
+              <div><div class="name">BPCL</div><div class="meta">P/E 9.4</div></div>
+              <div class="right"><div class="val">₹318.20</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="fund">
+        <h2>9. Mutual fund detail</h2>
+        <p>NAV, chart, and the four facts people check first: returns, cost, and size.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> Fund</h3><span class="link">☆ Watch</span></div>
+            <div class="name">Parag Parikh Flexi Cap Fund</div>
+            <p class="sub">PPFAS · Flexi cap · Direct · Growth</p>
+            <div class="price">₹86.42</div>
+            <p class="sub">NAV as of 22 Dec 2026</p>
+            <div class="tabs"><span class="on">Overview</span><span>Performance</span><span>Risk</span><span>Holdings</span></div>
+            <div class="chips"><span class="chip">1M</span><span class="chip on">1Y</span><span class="chip">3Y</span><span class="chip">5Y</span></div>
+            <div class="chart">
+              <svg viewBox="0 0 340 132" preserveAspectRatio="none">
+                <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7ec4" stop-opacity="0.32"/><stop offset="1" stop-color="#3d7ec4" stop-opacity="0"/></linearGradient></defs>
+                <path d="M0 104 C50 98, 90 90, 130 78 S200 60, 240 48 S300 34, 340 24 L340 132 L0 132 Z" fill="url(#g2)"/>
+                <path d="M0 104 C50 98, 90 90, 130 78 S200 60, 240 48 S300 34, 340 24" fill="none" stroke="#1d4e89" stroke-width="2.5"/>
+              </svg>
+            </div>
+            <div class="stats">
+              <div class="stat"><small>1Y return</small><strong class="up">+18.4%</strong></div>
+              <div class="stat"><small>3Y return</small><strong class="up">+19.1%</strong></div>
+              <div class="stat"><small>Expense ratio</small><strong>0.63%</strong></div>
+              <div class="stat"><small>AUM</small><strong>₹92,400 Cr</strong></div>
+            </div>
+            <div class="btn secondary">Compare with another fund</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="compare">
+        <h2>10. Compare funds</h2>
+        <p>Two funds, the same rows, and overlap as a bar. No wide desktop table.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> Compare</h3></div>
+            <div class="card">
+              <div class="compare"><b></b><span>PPFAS Flexi</span><span>HDFC Flexi</span></div>
+              <div class="compare"><span>NAV</span><span>₹86.42</span><span>₹1,942.10</span></div>
+              <div class="compare"><span>1Y return</span><span class="up">+18.4%</span><span class="up">+16.1%</span></div>
+              <div class="compare"><span>3Y return</span><span class="up">+19.1%</span><span class="up">+20.4%</span></div>
+              <div class="compare"><span>Expense</span><span>0.63%</span><span>0.78%</span></div>
+              <div class="compare"><span>AUM</span><span>₹92,400 Cr</span><span>₹68,150 Cr</span></div>
+              <div class="compare"><span>Volatility</span><span>12.8%</span><span>13.5%</span></div>
+            </div>
+            <div class="section"><b>Holdings overlap</b></div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between"><span>Shared holdings</span><b>24%</b></div>
+              <div class="bar"><i style="width:24%"></i></div>
+              <p class="sub" style="margin:8px 0 0">From the latest stored portfolio disclosures.</p>
+            </div>
+            <div class="btn secondary">Change funds</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="indexes">
+        <h2>11. Indexes</h2>
+        <p>Broad and sector indexes as quote cards, with the selected index chart underneath.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> Indexes</h3></div>
+            <div class="chips"><span class="chip on">Broad</span><span class="chip">Sector</span></div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">N5</div>
+              <div><div class="name">NIFTY 50</div><div class="meta">22 Dec 2026</div></div>
+              <div class="right"><div class="val">24,180.35</div><span class="pill up">+0.42%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">SX</div>
+              <div><div class="name">SENSEX</div><div class="meta">22 Dec 2026</div></div>
+              <div class="right"><div class="val">79,640.12</div><span class="pill up">+0.38%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">NB</div>
+              <div><div class="name">NIFTY BANK</div><div class="meta">22 Dec 2026</div></div>
+              <div class="right"><div class="val">51,220.40</div><span class="pill down">−0.15%</span></div>
+            </div>
+            <div class="section"><b>NIFTY 50 · 1Y</b></div>
+            <div class="chart">
+              <svg viewBox="0 0 340 132" preserveAspectRatio="none">
+                <defs><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fbf8a" stop-opacity="0.3"/><stop offset="1" stop-color="#1fbf8a" stop-opacity="0"/></linearGradient></defs>
+                <path d="M0 86 C40 82, 80 90, 120 70 S190 62, 230 50 S290 46, 340 32 L340 132 L0 132 Z" fill="url(#g3)"/>
+                <path d="M0 86 C40 82, 80 90, 120 70 S190 62, 230 50 S290 46, 340 32" fill="none" stroke="#0c6b52" stroke-width="2.5"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="portfolio">
+        <h2>12. Portfolio</h2>
+        <p>Holdings is the daily check. The hero shows invested cost and the fund/stock split. Each holding opens its research page.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Portfolio</h3><span class="link">Transactions</span></div>
+            <div class="hero">
+              <small>Invested</small>
+              <div class="amt">₹4,82,350</div>
+              <div class="sub">Cost basis. Positions are not marked to market.</div>
+              <div class="bar" style="background:rgba(255,255,255,0.2)"><i style="width:62%;background:white"></i></div>
+              <div class="alloc"><span>Funds 62%</span><span>Stocks 38%</span></div>
+            </div>
+            <div class="chips"><span class="chip on">All</span><span class="chip">Funds</span><span class="chip">Stocks</span></div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">PP</div>
+              <div><div class="name">Parag Parikh Flexi Cap</div><div class="meta">Fund · 1,240.512 units</div></div>
+              <div class="right"><div class="val">₹1,05,000</div><div class="meta">invested</div></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">UT</div>
+              <div><div class="name">UTI Nifty 50 Index</div><div class="meta">Fund · 820.140 units</div></div>
+              <div class="right"><div class="val">₹92,400</div><div class="meta">invested</div></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">Stock · 40 shares</div></div>
+              <div class="right"><div class="val">₹48,200</div><div class="meta">invested</div></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">HD</div>
+              <div><div class="name">HDFCBANK</div><div class="meta">Stock · 25 shares</div></div>
+              <div class="right"><div class="val">₹39,850</div><div class="meta">invested</div></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div class="active"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="transactions">
+        <h2>13. Transactions</h2>
+        <p>Ledger grouped by month. Buy and sell are labeled, not only colored.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3><span class="back">‹</span> Transactions</h3></div>
+            <div class="chips"><span class="chip on">All</span><span class="chip">Buy</span><span class="chip">Sell</span></div>
+            <div class="section"><b>December 2026</b></div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">PP</div>
+              <div><div class="name">Parag Parikh Flexi Cap</div><div class="meta">SIP · 05 Dec · 58.214 units</div></div>
+              <div class="right"><div class="val">₹5,000</div><span class="pill up">Buy</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">02 Dec · 10 @ ₹1,240</div></div>
+              <div class="right"><div class="val">₹12,400</div><span class="pill up">Buy</span></div>
+            </div>
+            <div class="section"><b>November 2026</b></div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">UT</div>
+              <div><div class="name">UTI Nifty 50 Index</div><div class="meta">SIP · 05 Nov · 31.002 units</div></div>
+              <div class="right"><div class="val">₹5,000</div><span class="pill up">Buy</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">IT</div>
+              <div><div class="name">ITC</div><div class="meta">18 Nov · 20 @ ₹455</div></div>
+              <div class="right"><div class="val">₹9,100</div><span class="pill down">Sell</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="watchlist">
+        <h2>14. Watchlist</h2>
+        <p>Kite-style daily list: stocks and funds together, price and change always visible, swipe to remove.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Watchlist</h3><span class="link">+ Add</span></div>
+            <div class="chips"><span class="chip on">All</span><span class="chip">Stocks</span><span class="chip">Funds</span></div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">Stock · 22 Dec</div></div>
+              <div class="right"><div class="val">₹1,284.50</div><span class="pill up">+1.12%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">TC</div>
+              <div><div class="name">TCS</div><div class="meta">Stock · 22 Dec</div></div>
+              <div class="right"><div class="val">₹4,126.00</div><span class="pill up">+0.28%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#3d3558">IN</div>
+              <div><div class="name">INFY</div><div class="meta">Stock · 22 Dec</div></div>
+              <div class="right"><div class="val">₹1,842.75</div><span class="pill down">−0.61%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">PP</div>
+              <div><div class="name">Parag Parikh Flexi Cap</div><div class="meta">Fund · NAV 22 Dec</div></div>
+              <div class="right"><div class="val">₹86.42</div><span class="pill up">1Y +18.4%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">SB</div>
+              <div><div class="name">SBI Small Cap</div><div class="meta">Fund · NAV 22 Dec</div></div>
+              <div class="right"><div class="val">₹178.55</div><span class="pill up">1Y +21.3%</span></div>
+            </div>
+            <p class="sub">Swipe a row to remove it. Watched instruments refresh first.</p>
+          </div>
+          <div class="nav">
+            <div><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div class="active"><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="learn">
+        <h2>15. Learn</h2>
+        <p>Suggested terms for beginners, then a chat. Portfolio questions stay behind a visible disclosure.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Learn</h3><span class="link">New chat</span></div>
+            <div class="chips"><span class="chip on">Glossary</span><span class="chip">Ask about my data</span></div>
+            <div class="chips"><span class="chip">What is NAV?</span><span class="chip">What is P/E?</span><span class="chip">SIP</span></div>
+            <div class="scroll">
+              <div class="bubble user">What is P/E?</div>
+              <div class="bubble bot">
+                Price-to-earnings compares a share price with earnings per share. A P/E of 24.8 means the price is 24.8 times earnings per share.
+                <div class="meta">Glossary · educational definition</div>
+              </div>
+              <div class="bubble user">Where do I see it for Reliance?</div>
+              <div class="bubble bot">
+                On the Reliance overview, P/E is 24.8, from stored metrics as of 22 Dec 2026.
+                <div class="link" style="margin-top:6px">Open RELIANCE</div>
+              </div>
+            </div>
+            <div class="search">Ask about a term or your stored data</div>
+            <p class="sub">Agent questions can send portfolio context to Groq. Educational explanations only.</p>
+          </div>
+          <div class="nav">
+            <div><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div class="active"><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="settings">
+        <h2>16. Settings</h2>
+        <p>Cache, connection, and appearance. Vault reset stays on the PC.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Wi‑Fi · 86%</span></div>
+          <div class="screen">
+            <div class="title-row"><h3>Settings</h3><div class="avatar">P</div></div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between"><b>Local cache</b><b>48 MB</b></div>
+              <p class="sub" style="margin:4px 0 0">Last updated 22 Dec 2026, 6:10 pm</p>
+              <div class="btn secondary">Update saved data</div>
+              <div class="btn secondary">Clear local market cache</div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">DB</div>
+              <div><div class="name">Market connection</div><div class="meta">Read-only pooler · connected</div></div>
+              <div class="right"><span class="link">Edit</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#1d4e89">VT</div>
+              <div><div class="name">Portfolio vault</div><div class="meta">Decrypted on this device</div></div>
+              <div class="right"><span class="link">Status</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#3d3558">GQ</div>
+              <div><div class="name">Groq key</div><div class="meta">Optional · used by Learn</div></div>
+              <div class="right"><span class="link">Edit</span></div>
+            </div>
+            <div class="section"><b>Appearance</b></div>
+            <div class="chips"><span class="chip on">System</span><span class="chip">Light</span><span class="chip">Dark</span></div>
+            <p class="sub">Vault reset is PC-only. This app never deletes portfolio vault rows.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="shot" id="offline">
+        <h2>17. Offline</h2>
+        <p>Saved data stays on screen. The banner says when it was stored, and a failed refresh does not clear the list.</p>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span>Offline · 86%</span></div>
+          <div class="screen">
+            <div class="hello">Wednesday · offline</div>
+            <div class="title-row"><h3>Home</h3><div class="avatar">P</div></div>
+            <div class="offline">Offline · showing data saved 22 Dec, 6:10 pm</div>
+            <div class="search">⌕ &nbsp; Search stocks or mutual funds</div>
+            <div class="hero">
+              <small>Invested</small>
+              <div class="amt">₹4,82,350</div>
+              <div class="sub">From the portfolio copy saved on this phone</div>
+            </div>
+            <div class="section"><b>Market pulse</b></div>
+            <div class="pulse">
+              <div class="card"><small>NIFTY 50</small><strong>24,180</strong><span class="pill up">+0.42%</span></div>
+              <div class="card"><small>SENSEX</small><strong>79,640</strong><span class="pill up">+0.38%</span></div>
+              <div class="card"><small>BANK NIFTY</small><strong>51,220</strong><span class="pill down">−0.15%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#0c6b52">RE</div>
+              <div><div class="name">RELIANCE</div><div class="meta">Reliance Industries</div></div>
+              <div class="right"><div class="val">₹1,284.50</div><span class="pill up">+1.12%</span></div>
+            </div>
+            <div class="row">
+              <div class="logo" style="background:#8a4b12">HD</div>
+              <div><div class="name">HDFCBANK</div><div class="meta">HDFC Bank</div></div>
+              <div class="right"><div class="val">₹1,712.20</div><span class="pill down">−0.34%</span></div>
+            </div>
+          </div>
+          <div class="nav">
+            <div class="active"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20H4z"/></svg>Home</div>
+            <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Explore</div>
+            <div><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2"/></svg>Portfolio</div>
+            <div><svg viewBox="0 0 24 24"><path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18l.9-5.1L4.8 9.3l5-.7z"/></svg>Watchlist</div>
+            <div><svg viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>Learn</div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</body>
+</html>

@@ -20,6 +20,8 @@ data class ChatRequest(
     val model: String,
     val messages: List<ChatMessage>,
     val temperature: Double = 0.2,
+    @kotlinx.serialization.SerialName("max_completion_tokens")
+    val maxCompletionTokens: Int = 2048,
 )
 
 @Serializable
@@ -39,7 +41,9 @@ class GroqClient(
         .build(),
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val endpoint: String = "https://api.groq.com/openai/v1/chat/completions",
-    private val model: String = "llama-3.3-70b-versatile",
+    // Groq retired llama-3.3-70b-versatile on 16 Aug 2026.
+    // Recommended replacement, also the glossary default on the PC.
+    private val model: String = "openai/gpt-oss-120b",
 ) {
     fun chat(apiKey: String, messages: List<ChatMessage>): String {
         require(apiKey.isNotBlank()) { "Groq API key is required" }
@@ -52,15 +56,31 @@ class GroqClient(
             .header("Content-Type", "application/json")
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
-        http.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Groq HTTP ${response.code}: ${raw.take(300)}")
+        var lastError = "Groq request failed"
+        repeat(MAX_ATTEMPTS) { attempt ->
+            http.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (response.isSuccessful) {
+                    val parsed = json.decodeFromString(ChatResponse.serializer(), raw)
+                    val content = parsed.choices.firstOrNull()?.message?.content
+                    if (!content.isNullOrBlank()) return content
+                    lastError = "Groq returned no answer"
+                } else {
+                    lastError = "Groq HTTP ${response.code}: ${raw.take(300)}"
+                    val retryable = raw.contains("tool_use_failed")
+                    if (!retryable || attempt == MAX_ATTEMPTS - 1) {
+                        throw IllegalStateException(lastError)
+                    }
+                }
             }
-            val parsed = json.decodeFromString(ChatResponse.serializer(), raw)
-            return parsed.choices.firstOrNull()?.message?.content
-                ?: throw IllegalStateException("Groq returned no choices")
         }
+        throw IllegalStateException(lastError)
+    }
+
+    private companion object {
+        // gpt-oss can occasionally emit a tool call even though this app sends no tools.
+        // Groq rejects that generation with tool_use_failed; a retry usually succeeds.
+        const val MAX_ATTEMPTS = 3
     }
 
     /** Test helper: build the exact JSON body without calling the network. */

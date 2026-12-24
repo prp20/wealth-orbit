@@ -14,7 +14,8 @@ class GroqClientTest {
             ),
         )
         assertTrue(body.contains("\"model\""))
-        assertTrue(body.contains("llama-3.3-70b-versatile"))
+        assertTrue(body.contains("openai/gpt-oss-120b"))
+        assertTrue(!body.contains("llama-3.3-70b-versatile"))
         assertTrue(body.contains("\"role\":\"system\""))
         assertTrue(body.contains("\"content\":\"be brief\""))
         assertTrue(body.contains("\"role\":\"user\""))

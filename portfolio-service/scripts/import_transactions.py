@@ -62,7 +62,7 @@ def import_file(path: Path, database_url: str, mode: str = "append", source_name
             session.query(Holding).filter(Holding.portfolio_id == portfolio.portfolio_id).delete(synchronize_session=False)
         assets: dict[str, Asset] = {asset.asset_name: asset for asset in session.scalars(select(Asset)).all()}
         existing_rows = set(session.execute(select(Transaction.source_row).where(Transaction.source_file == source_name)).scalars())
-        for row in sorted(rows, key=lambda item: item["date"]):
+        for row in sorted(rows, key=lambda item: (item["date"], 0 if item["type"] in {"BUY", "PURCHASE"} else 1)):
             if mode == "append" and row["source_row"] in existing_rows:
                 continue
             asset = assets.get(row["name"])

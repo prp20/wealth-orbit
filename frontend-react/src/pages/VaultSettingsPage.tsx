@@ -5,6 +5,7 @@ import { api } from '../api';
 export default function VaultSettingsPage() {
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState('');
+  const [pullConfirm, setPullConfirm] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,6 +20,23 @@ export default function VaultSettingsPage() {
     queryFn: api.vaultPullSummary,
     retry: false,
     enabled: vault.isSuccess,
+  });
+
+  const pull = useMutation({
+    mutationFn: () => api.vaultPullIntoSqlite(pullConfirm),
+    onSuccess: (data) => {
+      setError(null);
+      setPullConfirm('');
+      setMessage(
+        `Pulled vault version ${data.vault.version} into SQLite (${data.holdings_count} holdings, ${data.transactions_count} transactions).`,
+      );
+      queryClient.invalidateQueries({ queryKey: ['vault'] });
+      queryClient.invalidateQueries({ queryKey: ['vault-summary'] });
+    },
+    onError: (err: Error) => {
+      setMessage(null);
+      setError(err.message);
+    },
   });
 
   const push = useMutation({
@@ -58,8 +76,9 @@ export default function VaultSettingsPage() {
         <p className="eyebrow">Wealth Orbit</p>
         <h1>Encrypted portfolio vault</h1>
         <p className="subtitle">
-          Push your local SQLite ledger into Supabase as ciphertext (session pooler). Reset is PC-only and
-          irreversible without a new encryption secret.
+          Push your local SQLite ledger into Supabase as ciphertext (session pooler). Pull replaces the local
+          holdings and transactions with the decrypted vault. Reset is PC-only and irreversible without a new
+          encryption secret.
         </p>
       </header>
 
@@ -79,16 +98,43 @@ export default function VaultSettingsPage() {
             transactions (schema {summary.data.schema_version}).
           </p>
         )}
+        {vault.data && (
+          <p className="subtitle">
+            Push is allowed only when this PC last synced vault version {vault.data.version}. If the phone wrote
+            trades, pull first. Remote version {vault.data.version}.
+          </p>
+        )}
         {summary.error && vault.isSuccess && (
           <div className="empty">{(summary.error as Error).message}</div>
         )}
       </section>
 
       <section className="panel">
+        <h2>Pull vault into SQLite</h2>
+        <p className="subtitle">
+          Replaces local holdings and transactions with the vault snapshot. Type <strong>PULL</strong> to confirm.
+        </p>
+        <input
+          value={pullConfirm}
+          onChange={(e) => setPullConfirm(e.target.value)}
+          placeholder="Type PULL"
+          aria-label="Confirm pull"
+        />{' '}
+        <button
+          type="button"
+          onClick={() => pull.mutate()}
+          disabled={pull.isPending || pullConfirm !== 'PULL'}
+        >
+          {pull.isPending ? 'Pulling…' : 'Pull vault into SQLite'}
+        </button>
+      </section>
+
+      <section className="panel">
         <h2>Push from SQLite</h2>
         <p className="subtitle">
           Requires <code>DATABASE_URL</code>, <code>PORTFOLIO_ENCRYPTION_SECRET</code>, and{' '}
-          <code>VAULT_USER_ID</code> in <code>.env</code>.
+          <code>VAULT_USER_ID</code> in <code>.env</code>. Refused when the remote vault is newer than the last
+          PC pull or push.
         </p>
         <button type="button" onClick={() => push.mutate()} disabled={push.isPending}>
           {push.isPending ? 'Pushing…' : 'Push local portfolio to vault'}

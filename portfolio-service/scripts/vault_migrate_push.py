@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "portfolio-service"))
 
 from backend.models import Portfolio, User  # noqa: E402
 from backend.vault.crypto import encrypt_snapshot  # noqa: E402
+from backend.vault.pc_sync import load_sync, push_blocked_reason, save_sync  # noqa: E402
 from backend.vault.repository import (  # noqa: E402
     VaultConfigError,
     encryption_secret,
@@ -94,6 +95,9 @@ def main() -> None:
         return
 
     existing = get_vault(uid)
+    blocked = push_blocked_reason(existing.version if existing else None, load_sync(portfolio_sqlite_url()))
+    if blocked:
+        raise SystemExit(blocked)
     generation = existing.vault_generation if existing else 1
     expected = existing.version if existing else 0
     ciphertext = encrypt_snapshot(
@@ -105,6 +109,7 @@ def main() -> None:
         vault_generation=generation,
         user_id=uid,
     )
+    save_sync(portfolio_sqlite_url(), row.version, row.vault_generation)
     print(
         f"Wrote vault version={row.version} generation={row.vault_generation} "
         f"ciphertext_len={len(row.ciphertext)}"
