@@ -312,10 +312,26 @@ fun WealthOrbitApp(
                         SharedScreen(this) { IndexesScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable("transactions") {
-                        SharedScreen(this) { TransactionsScreen(onBack = { navController.popBackStack() }) }
+                        SharedScreen(this) {
+                            TransactionsScreen(
+                                onBack = { navController.popBackStack() },
+                                onEditTrade = { id -> navController.navigate("trade/${encode(id)}") },
+                            )
+                        }
                     }
                     composable("trade") {
                         SharedScreen(this) { TradeScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable(
+                        route = "trade/{id}",
+                        arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                    ) { entry ->
+                        SharedScreen(this) {
+                            TradeScreen(
+                                onBack = { navController.popBackStack() },
+                                existingId = decode(entry.arguments?.getString("id").orEmpty()),
+                            )
+                        }
                     }
                     composable("compare") {
                         SharedScreen(this) {

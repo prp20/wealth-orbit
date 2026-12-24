@@ -28,7 +28,7 @@ def test_export_writes_mf_pooler_url(tmp_path, monkeypatch):
 
 def test_export_requires_android_mf_database_url(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ANDROID_DATABASE_URL", "postgresql://android-stock@host/db")
-    monkeypatch.delenv("ANDROID_MF_DATABASE_URL", raising=False)
+    monkeypatch.setenv("ANDROID_MF_DATABASE_URL", "")
     monkeypatch.setenv("PORTFOLIO_ENCRYPTION_SECRET", "secret")
     monkeypatch.setenv("VAULT_USER_ID", "11111111-1111-1111-1111-111111111111")
     out = tmp_path / "setup.json"

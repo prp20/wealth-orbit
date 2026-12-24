@@ -1,6 +1,6 @@
 # Wealth Orbit
 
-Multi-user portfolio research for India mutual funds and listed equities: local portfolio ledger, shared market research in Postgres, React UI at `/ui/`, and a FastAPI monolith.
+Multi-user portfolio research for India mutual funds and listed equities: local portfolio ledger, encrypted dual-client vault, shared market research in Postgres, React UI at `/ui/`, Android Compose client, and a FastAPI monolith.
 
 **Naming:** The product UI and API are **Wealth Orbit**. **Nivesh** is the historical PRD / codename in older documents ([`docs/Nivesh_Product_Requirements_and_Roadmap_v1.1.md`](docs/Nivesh_Product_Requirements_and_Roadmap_v1.1.md)).
 

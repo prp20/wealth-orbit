@@ -19,6 +19,12 @@ if str(_PS) not in sys.path:
 
 from backend.models import Portfolio, User  # noqa: E402
 from backend.vault.crypto import decrypt_snapshot, encrypt_snapshot  # noqa: E402
+from backend.vault.pc_sync import (  # noqa: E402
+    clear_sync,
+    load_sync,
+    push_blocked_reason,
+    save_sync,
+)
 from backend.vault.repository import (  # noqa: E402
     VaultConfigError,
     VaultConflictError,
@@ -30,7 +36,7 @@ from backend.vault.repository import (  # noqa: E402
 )
 from backend.vault.schema import json_to_snapshot, snapshot_to_json  # noqa: E402
 from backend.vault.sqlite_export import export_portfolio_from_sqlite  # noqa: E402
-from backend.vault.sqlite_import import import_snapshot_into_sqlite  # noqa: E402
+from backend.vault.sqlite_import import import_snapshot_into_sqlite, validate_snapshot  # noqa: E402
 
 router = APIRouter(prefix="/vault", tags=["vault"])
 
@@ -45,6 +51,10 @@ class VaultResetBody(BaseModel):
     confirm: str
 
 
+class VaultPullBody(BaseModel):
+    confirm: str
+
+
 def _row_payload(row) -> dict:
     return {
         "user_id": row.user_id,
@@ -53,6 +63,15 @@ def _row_payload(row) -> dict:
         "ciphertext": row.ciphertext,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
+
+
+def _local_portfolio_id(session: Session, user: User):
+    portfolio = session.scalar(select(Portfolio).where(Portfolio.user_id == user.user_id))
+    if portfolio is None:
+        raise HTTPException(status_code=404, detail="Local portfolio not found")
+    portfolio_id = portfolio.portfolio_id
+    session.close()
+    return portfolio_id
 
 
 @router.get("")
@@ -89,6 +108,7 @@ def vault_reset(body: VaultResetBody, user: User = Depends(current_user)):
         result = reset_vault()
     except VaultConfigError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    clear_sync(portfolio_url())
     return {
         "ok": True,
         "vault_generation": result["vault_generation"],
@@ -109,19 +129,20 @@ async def push_from_sqlite(
     except VaultConfigError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    portfolio = session.scalar(select(Portfolio).where(Portfolio.user_id == user.user_id))
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="Local portfolio not found")
+    portfolio_id = _local_portfolio_id(session, user)
 
     sqlite_url = portfolio_url().replace("sqlite://", "sqlite+aiosqlite://")
     engine = create_async_engine(sqlite_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as async_session:
-        snap = await export_portfolio_from_sqlite(async_session, portfolio.portfolio_id)
+        snap = await export_portfolio_from_sqlite(async_session, portfolio_id)
     await engine.dispose()
 
     plain = snapshot_to_json(snap)
     existing = get_vault(uid)
+    blocked = push_blocked_reason(existing.version if existing else None, load_sync(portfolio_url()))
+    if blocked:
+        raise HTTPException(status_code=409, detail=blocked)
     generation = existing.vault_generation if existing else 1
     expected = existing.version if existing else 0
     ciphertext = encrypt_snapshot(
@@ -136,6 +157,7 @@ async def push_from_sqlite(
         )
     except VaultConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    save_sync(portfolio_url(), row.version, row.vault_generation)
     return {
         "ok": True,
         "vault": _row_payload(row),
@@ -146,10 +168,13 @@ async def push_from_sqlite(
 
 @router.post("/pull-into-sqlite")
 async def pull_into_sqlite(
+    body: VaultPullBody,
     user: User = Depends(current_user),
     session: Session = Depends(portfolio_session),
 ):
     """Decrypt the remote vault and replace the local SQLite ledger."""
+    if body.confirm != "PULL":
+        raise HTTPException(status_code=400, detail='confirm must be exactly "PULL"')
     try:
         secret = encryption_secret()
         uid = vault_user_id()
@@ -166,19 +191,19 @@ async def pull_into_sqlite(
             vault_generation=row.vault_generation,
         )
         snap = json_to_snapshot(plain)
+        validate_snapshot(snap)
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Decrypt failed; check PORTFOLIO_ENCRYPTION_SECRET") from exc
 
-    portfolio = session.scalar(select(Portfolio).where(Portfolio.user_id == user.user_id))
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="Local portfolio not found")
+    portfolio_id = _local_portfolio_id(session, user)
 
     sqlite_url = portfolio_url().replace("sqlite://", "sqlite+aiosqlite://")
     engine = create_async_engine(sqlite_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as async_session:
-        await import_snapshot_into_sqlite(async_session, portfolio.portfolio_id, snap)
+        await import_snapshot_into_sqlite(async_session, portfolio_id, snap)
     await engine.dispose()
+    save_sync(portfolio_url(), row.version, row.vault_generation)
     return {
         "ok": True,
         "vault": _row_payload(row),

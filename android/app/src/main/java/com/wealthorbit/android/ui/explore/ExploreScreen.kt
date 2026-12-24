@@ -121,7 +121,7 @@ fun ExploreScreen(
                     val cfg = withContext(Dispatchers.IO) { store.load() }
                     heldFunds = if (fundsError != null) {
                         withContext(Dispatchers.IO) {
-                            runCatching { vault.loadDecrypted(cfg)?.holdings.orEmpty() }
+                            runCatching { com.wealthorbit.android.vault.PortfolioBook.load(context, cfg, vault).holdings }
                                 .getOrDefault(emptyList())
                                 .filter { it.assetType == "MUTUAL_FUND" }
                         }

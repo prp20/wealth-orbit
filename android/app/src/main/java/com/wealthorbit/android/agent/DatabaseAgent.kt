@@ -208,6 +208,7 @@ class DatabaseAgent(
 
     private fun loadSchemaFrom(url: String): String {
         PostgresPooler.open(url).use { conn ->
+            PostgresPooler.restrictAgent(conn)
             conn.prepareStatement(
                 """
                 SELECT c.table_schema, c.table_name, c.column_name, c.data_type
@@ -252,6 +253,7 @@ class DatabaseAgent(
         val safe = ReadOnlySql.validate(sql)
         return try {
             PostgresPooler.open(urlForSql(config, safe)).use { conn ->
+                PostgresPooler.restrictAgent(conn)
                 conn.autoCommit = false
                 conn.isReadOnly = true
                 try {

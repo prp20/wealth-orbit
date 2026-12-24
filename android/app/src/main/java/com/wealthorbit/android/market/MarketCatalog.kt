@@ -826,7 +826,7 @@ class MarketCatalog {
         val found = mutableMapOf<String, String>()
         names.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { name ->
             val hits = runCatching { funds(config, query = name, limit = 8) }.getOrDefault(emptyList())
-            val match = hits.firstOrNull { it.name.equals(name, true) } ?: hits.firstOrNull()
+            val match = hits.firstOrNull { it.name.equals(name, true) }
             if (match != null) found[name] = match.schemeCode
         }
         return found
@@ -856,7 +856,8 @@ class MarketCatalog {
     private fun downsample(rows: List<HistoryPoint>, max: Int): List<HistoryPoint> {
         if (rows.size <= max) return rows
         val step = rows.size.toDouble() / max
-        return (0 until max).map { rows[(it * step).toInt().coerceAtMost(rows.lastIndex)] }
+        val sampled = (0 until max - 1).map { rows[(it * step).toInt().coerceAtMost(rows.lastIndex)] }
+        return sampled + rows.last()
     }
 
     private fun pctPoints(value: BigDecimal?): String =

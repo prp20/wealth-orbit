@@ -78,7 +78,7 @@ fun AgentScreen() {
                             }
                             if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                             val skill = SkillLoader.load(context)
-                            val portfolio = runCatching { vaultRepo.loadDecrypted(cfg) }.getOrNull()
+                            val portfolio = runCatching { com.wealthorbit.android.vault.PortfolioBook.load(context, cfg, vaultRepo) }.getOrNull()
                             agent.answer(
                                 config = cfg,
                                 question = question.trim(),

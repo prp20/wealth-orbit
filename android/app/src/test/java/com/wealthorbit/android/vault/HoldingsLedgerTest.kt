@@ -93,6 +93,60 @@ class HoldingsLedgerTest {
     }
 
     @Test
+    fun sameDayBuyAppliesBeforeSell() {
+        val snapshot = emptySnapshot().copy(
+            assets = listOf(
+                VaultAsset("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "STOCK", "INFY", "Infosys"),
+            ),
+            transactions = listOf(
+                VaultTransaction(
+                    transactionId = "00000000-0000-0000-0000-000000000001",
+                    assetId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    transactionType = "SELL",
+                    quantity = "4",
+                    pricePerUnit = "110",
+                    transactionAmount = "440",
+                    transactionDate = "2026-12-02",
+                ),
+                VaultTransaction(
+                    transactionId = "ffffffff-ffff-ffff-ffff-ffffffffffff",
+                    assetId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    transactionType = "BUY",
+                    quantity = "10",
+                    pricePerUnit = "100",
+                    transactionAmount = "1000",
+                    transactionDate = "2026-12-02",
+                ),
+            ),
+        )
+        val replayed = HoldingsLedger.replay(snapshot)
+        assertEquals("6", replayed.holdings.single().currentQuantity)
+    }
+
+    @Test
+    fun mutualFundTradeMatchesExistingSchemeName() {
+        val imported = HoldingsLedger.apply(
+            emptySnapshot().copy(
+                assets = listOf(
+                    VaultAsset("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "MUTUAL_FUND", "Parag Parikh Flexi Cap", "Parag Parikh Flexi Cap"),
+                ),
+            ),
+            TradeDraft("MUTUAL_FUND", "122639", "Parag Parikh Flexi Cap", "BUY", "2", "80", "2026-12-02"),
+        )
+        assertEquals(1, imported.assets.size)
+        assertEquals("Parag Parikh Flexi Cap", imported.assets.single().externalId)
+        assertEquals("2", imported.holdings.single().currentQuantity)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidTradeDate() {
+        HoldingsLedger.apply(
+            emptySnapshot(),
+            TradeDraft("STOCK", "TCS", "TCS", "BUY", "1", "100", "02-12-2026"),
+        )
+    }
+
+    @Test
     fun replayRebuildsHoldingsAfterDelete() {
         val first = HoldingsLedger.apply(
             emptySnapshot(),

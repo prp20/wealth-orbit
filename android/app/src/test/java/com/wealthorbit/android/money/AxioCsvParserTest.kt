@@ -109,6 +109,25 @@ class AxioCsvParserTest {
     }
 
     @Test
+    fun doesNotIgnoreUnrelatedSameMonthSms() {
+        val imported = AxioCsvParser.parse(report)
+        val sms = MoneyTxn(
+            id = "sms-other",
+            date = "2026-12-20",
+            amount = "54.00",
+            direction = "DEBIT",
+            category = "other",
+            source = "sms",
+            status = "POSTED",
+            account = "9999",
+            merchant = "OTHER SHOP",
+            smsHash = "hash-other",
+        )
+        val merged = AxioImport.merge(listOf(sms), imported)
+        assertEquals("POSTED", merged.first { it.id == "sms-other" }.status)
+    }
+
+    @Test
     fun parsesDecemberAxioExpenseReportWhenPresent() {
         val file = File("/home/prasad/Downloads/axio_expense_report_01-12-2026_to_31-12-2026.csv")
         if (!file.isFile) return

@@ -126,6 +126,49 @@ def test_list_seeded_stock_symbols_with_positive_limit(refresh_mod):
     assert params == (5,)
 
 
+def test_main_skip_funds_does_not_refresh_nav(refresh_mod, monkeypatch):
+    called = {"funds": 0}
+
+    monkeypatch.setattr(refresh_mod, "assert_no_vault_secrets", lambda: None)
+    monkeypatch.setattr(refresh_mod, "require_database_url", lambda: "postgresql://x")
+    monkeypatch.setattr(refresh_mod, "refresh_indexes", lambda dry_run: {"kind": "indexes", "status": "ok"})
+    monkeypatch.setattr(
+        refresh_mod,
+        "refresh_stocks",
+        lambda dry_run, limit: {"kind": "stocks", "ok": 1, "failed": []},
+    )
+
+    def boom(*, dry_run, limit):
+        called["funds"] += 1
+        return {"kind": "funds"}
+
+    monkeypatch.setattr(refresh_mod, "refresh_funds", boom)
+    assert refresh_mod.main(["--skip-funds"]) == 0
+    assert called["funds"] == 0
+
+
+def test_main_refreshes_funds_without_skip_flag(refresh_mod, monkeypatch):
+    called = {"funds": 0}
+
+    monkeypatch.setattr(refresh_mod, "assert_no_vault_secrets", lambda: None)
+    monkeypatch.setattr(refresh_mod, "require_database_url", lambda: "postgresql://x")
+    monkeypatch.setattr(refresh_mod, "require_mf_database_url", lambda: "postgresql://mf")
+    monkeypatch.setattr(refresh_mod, "refresh_indexes", lambda dry_run: {"kind": "indexes", "status": "ok"})
+    monkeypatch.setattr(
+        refresh_mod,
+        "refresh_stocks",
+        lambda dry_run, limit: {"kind": "stocks", "ok": 1, "failed": []},
+    )
+
+    def funds(*, dry_run, limit):
+        called["funds"] += 1
+        return {"kind": "funds", "status": "ok"}
+
+    monkeypatch.setattr(refresh_mod, "refresh_funds", funds)
+    assert refresh_mod.main([]) == 0
+    assert called["funds"] == 1
+
+
 def test_list_seeded_fund_codes_unlimited_by_default(refresh_mod):
     assert refresh_mod.DEFAULT_FUND_LIMIT == 0
     conn = _FakeConn([("119551",), ("120503",)])

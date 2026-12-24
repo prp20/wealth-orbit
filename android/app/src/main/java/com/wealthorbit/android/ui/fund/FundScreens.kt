@@ -86,7 +86,7 @@ fun FundDetailScreen(schemeCode: String, onBack: () -> Unit, onCompare: (String)
             val holding = runCatching {
                 if (!store.isConfigured()) return@runCatching null
                 val cfg = store.load()
-                vault.loadDecrypted(cfg)?.holdings?.firstOrNull {
+                com.wealthorbit.android.vault.PortfolioBook.load(context, cfg, vault).holdings.firstOrNull {
                     it.assetType == "MUTUAL_FUND" && (
                         it.externalId.equals(schemeCode, true) || it.assetName.equals(schemeCode, true)
                     )

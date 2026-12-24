@@ -29,11 +29,9 @@ object HoldingsImport {
     }
 
     fun merge(vault: DecryptedPortfolio?, imported: ImportedHoldingsSnapshot): DecryptedPortfolio {
-        val vaultHoldings = vault?.holdings.orEmpty()
-        val stocks = if (imported.stocks.isNotEmpty()) imported.stocks.map { it.toHoldingView() } else vaultHoldings.filter { it.assetType == "STOCK" }
-        val funds = if (imported.funds.isNotEmpty()) imported.funds.map { it.toHoldingView() } else vaultHoldings.filter { it.assetType == "MUTUAL_FUND" }
-        val other = vaultHoldings.filter { it.assetType != "STOCK" && it.assetType != "MUTUAL_FUND" }
-        val holdings = stocks + funds + other
+        val holdings = vault?.holdings.orEmpty().toMutableList()
+        imported.stocks.map { it.toHoldingView() }.forEach { addIfMissing(holdings, it) }
+        imported.funds.map { it.toHoldingView() }.forEach { addIfMissing(holdings, it) }
         return DecryptedPortfolio(
             vaultGeneration = vault?.vaultGeneration ?: 0,
             version = vault?.version ?: 0,
@@ -42,6 +40,19 @@ object HoldingsImport {
             assetCount = holdings.size,
             transactionCount = vault?.transactionCount ?: 0,
         )
+    }
+
+    internal fun sameHolding(left: HoldingView, right: HoldingView): Boolean {
+        if (left.assetType != right.assetType) return false
+        if (left.externalId.isNotBlank() && left.externalId.equals(right.externalId, ignoreCase = true)) return true
+        if (left.assetName.equals(right.assetName, ignoreCase = true)) return true
+        if (left.assetType != "MUTUAL_FUND") return false
+        return left.externalId.equals(right.assetName, ignoreCase = true) ||
+            left.assetName.equals(right.externalId, ignoreCase = true)
+    }
+
+    private fun addIfMissing(holdings: MutableList<HoldingView>, candidate: HoldingView) {
+        if (holdings.none { sameHolding(it, candidate) }) holdings += candidate
     }
 
     private fun resolve(holdings: List<ImportedHolding>, config: AppConfig?): List<ImportedHolding> {
