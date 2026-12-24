@@ -107,7 +107,7 @@ fun HomeScreen(
                     if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                     val cfg = store.load()
                     val indexes = catalog.indexQuotes(cfg, limit = 6)
-                    val portfolio = runCatching { vault.loadDecrypted(cfg) }.getOrNull()
+                    val portfolio = runCatching { com.wealthorbit.android.vault.PortfolioBook.load(context, cfg, vault) }.getOrNull()
                     val invested = portfolio?.holdings
                         ?.mapNotNull { runCatching { BigDecimal(it.investedAmount) }.getOrNull() }
                         ?.fold(BigDecimal.ZERO, BigDecimal::add)

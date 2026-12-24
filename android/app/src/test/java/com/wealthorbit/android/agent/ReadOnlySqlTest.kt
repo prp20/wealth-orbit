@@ -57,6 +57,22 @@ class ReadOnlySqlTest {
         ReadOnlySql.validate("SELECT ciphertext FROM public.portfolio_vault")
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsVaultReadHiddenInQueryToXml() {
+        ReadOnlySql.validate("SELECT query_to_xml('SELECT ciphertext FROM public.portfolio_vault', true, false, '')")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonMarketTables() {
+        ReadOnlySql.validate("SELECT * FROM public.users")
+    }
+
+    @Test
+    fun stripsTrailingLineCommentBeforeExecution() {
+        val sql = ReadOnlySql.validate("SELECT close FROM market_data.stock_daily_prices -- latest")
+        assertTrue(!sql.contains("--"))
+    }
+
     @Test
     fun parsesQueryList() {
         val agent = DatabaseAgent()

@@ -31,4 +31,18 @@ class VaultParseTest {
         assertEquals("BUY", parsed.transactions[0].type)
         assertEquals(3, parsed.version)
     }
+
+    @Test
+    fun missingHoldingNumbersStayBlank() {
+        val json = """
+            {
+              "assets": [{"asset_id":"a1","asset_type":"STOCK","external_id":"RELIANCE","asset_name":"Reliance"}],
+              "holdings": [{"asset_id":"a1"}],
+              "transactions": []
+            }
+        """.trimIndent()
+        val parsed = parseVaultSnapshot(json, vaultGeneration = 1, version = 1)
+        assertEquals("", parsed.holdings.single().quantity)
+        assertEquals("", parsed.holdings.single().investedAmount)
+    }
 }

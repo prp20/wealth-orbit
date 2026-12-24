@@ -41,4 +41,31 @@ DROP POLICY IF EXISTS portfolio_vault_delete_own ON public.portfolio_vault;
 REVOKE ALL ON TABLE public.portfolio_vault FROM anon;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.portfolio_vault TO authenticated;
 
+-- Android pooler role: bind rows to the vault user id set on the JDBC session.
+-- Requires wealth_orbit_android from android_readonly_role.sql.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'wealth_orbit_android') THEN
+    EXECUTE 'DROP POLICY IF EXISTS portfolio_vault_android_select ON public.portfolio_vault';
+    EXECUTE $p$
+      CREATE POLICY portfolio_vault_android_select ON public.portfolio_vault
+        FOR SELECT TO wealth_orbit_android
+        USING (user_id::text = current_setting('app.vault_user_id', true))
+    $p$;
+    EXECUTE 'DROP POLICY IF EXISTS portfolio_vault_android_insert ON public.portfolio_vault';
+    EXECUTE $p$
+      CREATE POLICY portfolio_vault_android_insert ON public.portfolio_vault
+        FOR INSERT TO wealth_orbit_android
+        WITH CHECK (user_id::text = current_setting('app.vault_user_id', true))
+    $p$;
+    EXECUTE 'DROP POLICY IF EXISTS portfolio_vault_android_update ON public.portfolio_vault';
+    EXECUTE $p$
+      CREATE POLICY portfolio_vault_android_update ON public.portfolio_vault
+        FOR UPDATE TO wealth_orbit_android
+        USING (user_id::text = current_setting('app.vault_user_id', true))
+        WITH CHECK (user_id::text = current_setting('app.vault_user_id', true))
+    $p$;
+  END IF;
+END $$;
+
 -- Service role bypasses RLS by default in Supabase (used only on PC for vault reset).

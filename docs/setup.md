@@ -108,13 +108,13 @@ uv run python portfolio-service/scripts/vault_migrate_push.py --dry-run
 uv run python portfolio-service/scripts/vault_migrate_push.py
 ```
 
-Or use **Vault** in the UI (`/ui/vault`) after sign-in: push, pull summary, PC-only reset.
+Or use **Vault** in the UI (`/ui/vault`) after sign-in: pull (type `PULL`), push, pull summary, PC-only reset. Push is refused when the remote vault is newer than the last PC pull or push.
 
 Details: [design/2026-11-23-multi-client-e2e-portfolio-design.md](design/2026-11-23-multi-client-e2e-portfolio-design.md), [supabase/README.md](../supabase/README.md).
 
 ### GitHub Actions market refresh (optional)
 
-Scheduled incremental updates for `market_data` (indexes, seeded stock prices/metrics/technicals, seeded fund NAV). Workflow: [`.github/workflows/market-data-refresh.yml`](../.github/workflows/market-data-refresh.yml).
+Scheduled incremental updates for `market_data` indexes and seeded stock prices/metrics/technicals. The workflow passes `--skip-funds`, so CI does not refresh mutual-fund NAV. Workflow: [`.github/workflows/market-data-refresh.yml`](../.github/workflows/market-data-refresh.yml).
 
 1. Run [supabase/gha_market_writer.sql](../supabase/gha_market_writer.sql) (set a strong password). Confirm that role **cannot** `SELECT` `public.portfolio_vault`.
 2. Build a **Session** pooler URI for role `gha_market_writer`.
@@ -125,7 +125,7 @@ Scheduled incremental updates for `market_data` (indexes, seeded stock prices/me
 Local dry-run (uses your PC `DATABASE_URL`):
 
 ```bash
-uv run python portfolio-service/scripts/ci/refresh_market_incremental.py --dry-run
+uv run python portfolio-service/scripts/ci/refresh_market_incremental.py --dry-run --skip-funds
 ```
 
 Optional repo Variables: `MARKET_REFRESH_STOCK_LIMIT`, `MARKET_REFRESH_FUND_LIMIT` (defaults 50 / 30).

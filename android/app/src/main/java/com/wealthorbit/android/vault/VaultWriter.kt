@@ -5,6 +5,8 @@ import com.wealthorbit.android.db.AppConfig
 import java.time.Instant
 import java.util.UUID
 
+data class TradeWriteResult(val version: Int, val transactionId: String)
+
 class VaultWriter(private val repo: VaultRepository = VaultRepository()) {
     fun loadSnapshot(config: AppConfig): Pair<VaultSnapshot, VaultRow?> {
         val row = repo.fetchRow(config)
@@ -18,10 +20,11 @@ class VaultWriter(private val repo: VaultRepository = VaultRepository()) {
         return decodeVaultSnapshot(json) to row
     }
 
-    fun saveTrade(config: AppConfig, trade: TradeDraft): Int {
+    fun saveTrade(config: AppConfig, trade: TradeDraft): TradeWriteResult {
         val (snapshot, row) = loadSnapshot(config)
-        val next = HoldingsLedger.apply(snapshot, trade)
-        return persist(config, next, row)
+        val transactionId = trade.transactionId ?: UUID.randomUUID().toString()
+        val next = HoldingsLedger.apply(snapshot, trade.copy(transactionId = transactionId))
+        return TradeWriteResult(persist(config, next, row), transactionId)
     }
 
     fun deleteTrade(config: AppConfig, transactionId: String): Int {

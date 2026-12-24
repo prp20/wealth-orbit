@@ -85,6 +85,13 @@ class SmsReceiver : BroadcastReceiver() {
         val sender = messages.first().originatingAddress.orEmpty()
         val body = messages.joinToString("") { it.messageBody.orEmpty() }
         val timestamp = messages.first().timestampMillis
-        SmsInbox.ingest(MoneyStore(context), listOf(InboxSms(sender, body, timestamp)))
+        val pending = goAsync()
+        Thread {
+            try {
+                SmsInbox.ingest(MoneyStore(context.applicationContext), listOf(InboxSms(sender, body, timestamp)))
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }

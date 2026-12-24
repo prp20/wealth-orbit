@@ -137,7 +137,8 @@ object AxioImport {
                     current.direction == row.direction &&
                     similarAmount(current.amount, row.amount) &&
                     accountsCompatible(current.account, row.account) &&
-                    sameSpendWindow(current.date, row.date)
+                    sameSpendWindow(current.date, row.date) &&
+                    merchantsCompatible(current.merchant, row.merchant)
             }
             if (matchIndex >= 0) {
                 val sms = next[matchIndex]
@@ -159,8 +160,21 @@ object AxioImport {
         return left == right
     }
 
+    private fun merchantsCompatible(left: String, right: String): Boolean {
+        if (left.isBlank() || right.isBlank()) return true
+        val a = left.lowercase().filter { it.isLetterOrDigit() }
+        val b = right.lowercase().filter { it.isLetterOrDigit() }
+        if (a.isBlank() || b.isBlank()) return true
+        if (a == b || a.contains(b) || b.contains(a)) return true
+        val leftTokens = left.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }.toSet()
+        val rightTokens = right.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 4 }.toSet()
+        return leftTokens.intersect(rightTokens).isNotEmpty()
+    }
+
     private fun sameSpendWindow(left: String, right: String): Boolean {
         if (left == right) return true
-        return left.take(7).length == 7 && left.take(7) == right.take(7)
+        val start = runCatching { java.time.LocalDate.parse(left) }.getOrNull() ?: return false
+        val end = runCatching { java.time.LocalDate.parse(right) }.getOrNull() ?: return false
+        return kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(start, end)) <= 1
     }
 }

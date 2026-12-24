@@ -14,6 +14,7 @@ wheels/
 portfolio.db
 portfolio-service/portfolio.db
 *.db
+*.vault-sync.json
 *.xlsx
 *.xls
 logs.json

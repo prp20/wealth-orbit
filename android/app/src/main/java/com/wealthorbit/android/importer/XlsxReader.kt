@@ -35,11 +35,15 @@ object XlsxReader {
 
     private fun unzip(input: InputStream): Map<String, ByteArray> {
         val files = mutableMapOf<String, ByteArray>()
+        var total = 0
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory) {
-                    files[entry.name.removePrefix("/")] = zip.readBytes()
+                    val bytes = zip.readBytes()
+                    total += bytes.size
+                    require(total <= MAX_UNCOMPRESSED_BYTES) { "Excel file is too large to import" }
+                    files[entry.name.removePrefix("/")] = bytes
                 }
                 zip.closeEntry()
             }
@@ -47,6 +51,8 @@ object XlsxReader {
         if (files.keys.none { it.startsWith("xl/") }) error("This file is not an .xlsx workbook")
         return files
     }
+
+    private const val MAX_UNCOMPRESSED_BYTES = 8 * 1024 * 1024
 
     private fun parseSharedStrings(xml: ByteArray?): List<String> {
         if (xml == null) return emptyList()

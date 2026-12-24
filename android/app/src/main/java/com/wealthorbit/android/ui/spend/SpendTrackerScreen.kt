@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.wealthorbit.android.db.PoolerConfigStore
 import com.wealthorbit.android.money.DEFAULT_CATEGORIES
+import com.wealthorbit.android.money.InvestmentConfirm
 import com.wealthorbit.android.money.MoneyLedger
+import com.wealthorbit.android.money.MoneySnapshot
 import com.wealthorbit.android.money.MoneyStore
 import com.wealthorbit.android.money.MoneyTxn
 import com.wealthorbit.android.money.SmsInbox
@@ -95,11 +97,12 @@ fun SpendTrackerScreen() {
     val context = LocalContext.current
     val store = remember { MoneyStore(context) }
     val scope = rememberCoroutineScope()
-    var snapshot by remember { mutableStateOf(store.load()) }
+    val loaded = remember { runCatching { store.load() } }
+    var snapshot by remember { mutableStateOf(loaded.getOrElse { MoneySnapshot() }) }
     var tab by remember { mutableStateOf("Analysis") }
     var query by remember { mutableStateOf("") }
     var hidden by remember { mutableStateOf(true) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf(loaded.exceptionOrNull()?.message) }
     var editing by remember { mutableStateOf<MoneyTxn?>(null) }
     val currentMonth = LocalDate.now().toString().take(7)
     var month by remember { mutableStateOf(currentMonth) }
@@ -116,10 +119,18 @@ fun SpendTrackerScreen() {
         .sortedByDescending { it.date }
     val monthIndex = months.indexOf(selectedMonth).coerceAtLeast(0)
 
-    fun reload() { snapshot = store.load() }
+    fun reload() {
+        runCatching { store.load() }.fold(
+            onSuccess = { snapshot = it },
+            onFailure = { message = it.message },
+        )
+    }
 
     fun recallPending() {
-        val current = store.load()
+        val current = runCatching { store.load() }.getOrElse {
+            message = it.message
+            return
+        }
         val recalled = SpendRecall.applyPending(current.transactions.map { it.toTxn() })
         recalled.filter { it.status == "PENDING" }.forEach { row ->
             val before = current.transactions.firstOrNull { it.id == row.id }?.toTxn()
@@ -156,7 +167,7 @@ fun SpendTrackerScreen() {
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.any { it }) {
+        if (granted.values.all { it }) {
             scope.launch {
                 val added = withContext(Dispatchers.IO) { SmsInbox.ingest(store, SmsInbox.read(context)) }
                 recallPending()
@@ -259,7 +270,7 @@ fun SpendTrackerScreen() {
                 item {
                     OrbitCard {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("SMS stays on this phone.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
+                            Text("SMS stays on this phone. Scan reads the inbox so transactional messages can be reviewed. OTPs and personal texts are skipped.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
                             Button(onClick = { scan() }) { Text("Scan SMS") }
                         }
                         if (message != null) Text(message!!, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
@@ -268,27 +279,54 @@ fun SpendTrackerScreen() {
             }
             if (editing != null) {
                 item { EditTxnCard(editing!!, onCancel = { editing = null; reload() }, onSave = { saved, invest ->
-                    store.upsert(saved.copy(status = "POSTED", pendingBody = ""))
-                    if (invest != null) {
+                    if (saved.isInvestment) {
+                        if (saved.vaultTransactionId.isNotBlank()) {
+                            message = "This investment is already in the vault"
+                            editing = null
+                            return@EditTxnCard
+                        }
+                        if (invest == null) {
+                            store.upsert(saved.copy(status = "PENDING", needsDetails = true))
+                            message = "Add instrument, quantity, and price before posting this investment"
+                            editing = null
+                            reload()
+                            return@EditTxnCard
+                        }
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
                                     val cfg = PoolerConfigStore(context).load()
-                                    val id = VaultWriter().saveTrade(cfg, invest)
+                                    val written = VaultWriter().saveTrade(cfg, invest)
                                     VaultWriteStore(context).markStarted()
-                                    id
+                                    store.upsert(
+                                        saved.copy(
+                                            status = "POSTED",
+                                            pendingBody = "",
+                                            vaultTransactionId = written.transactionId,
+                                            needsDetails = false,
+                                        ),
+                                    )
+                                    written
                                 }
                             }
                             result.fold(
-                                onSuccess = { message = "Investment posted to vault" },
+                                onSuccess = {
+                                    message = "Investment posted to vault"
+                                    editing = null
+                                    recallPending()
+                                },
                                 onFailure = {
+                                    store.upsert(saved.copy(status = "PENDING", needsDetails = true))
                                     message = if (it is VaultConflictException) "Vault changed elsewhere. Reload and retry." else (it.message ?: "Could not write vault")
+                                    reload()
                                 },
                             )
                         }
+                    } else {
+                        store.upsert(saved.copy(status = "POSTED", pendingBody = ""))
+                        editing = null
+                        recallPending()
                     }
-                    editing = null
-                    recallPending()
                 }) }
             }
             if (editing == null) when (tab) {
@@ -473,16 +511,8 @@ private fun EditTxnCard(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             Button(onClick = {
-                val invest = if (txn.isInvestment && symbol.isNotBlank() && qty.isNotBlank() && price.isNotBlank()) {
-                    TradeDraft(
-                        assetType = if (symbol.all { it.isDigit() }) "MUTUAL_FUND" else "STOCK",
-                        externalId = symbol.trim(),
-                        assetName = merchant.ifBlank { symbol.trim() },
-                        type = "BUY",
-                        quantity = qty.trim(),
-                        price = price.trim(),
-                        date = txn.date,
-                    )
+                val invest = if (txn.isInvestment && InvestmentConfirm.complete(symbol, qty, price)) {
+                    InvestmentConfirm.draft(symbol, qty, price, merchant, txn.date)
                 } else null
                 onSave(txn.copy(amount = amount, merchant = merchant, category = category, transfer = category == "transfer", needsDetails = false), invest)
             }) { Text("Confirm") }

@@ -36,6 +36,9 @@ data class TransactionView(
     val amount: String,
     val price: String,
     val date: String,
+    val transactionId: String = "",
+    val assetType: String = "",
+    val externalId: String = "",
 )
 
 data class DecryptedPortfolio(
@@ -73,8 +76,8 @@ fun parseVaultSnapshot(json: String, vaultGeneration: Int, version: Int): Decryp
         val assetId = h.str("asset_id")
         HoldingView(
             assetName = nameById[assetId] ?: assetId,
-            quantity = h.str("current_quantity", "0"),
-            investedAmount = h.str("invested_amount", "0"),
+            quantity = h.str("current_quantity"),
+            investedAmount = h.str("invested_amount"),
             assetType = typeById[assetId].orEmpty(),
             externalId = externalById[assetId].orEmpty(),
         )
@@ -90,6 +93,9 @@ fun parseVaultSnapshot(json: String, vaultGeneration: Int, version: Int): Decryp
             amount = t.str("transaction_amount"),
             price = t.str("price_per_unit"),
             date = t.str("transaction_date"),
+            transactionId = t.str("transaction_id"),
+            assetType = typeById[assetId].orEmpty(),
+            externalId = externalById[assetId].orEmpty(),
         )
     }.sortedByDescending { it.date }
     return DecryptedPortfolio(
@@ -104,7 +110,7 @@ fun parseVaultSnapshot(json: String, vaultGeneration: Int, version: Int): Decryp
 
 class VaultRepository {
     fun fetchRow(config: AppConfig): VaultRow? {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.openVault(config).use { conn ->
             conn.prepareStatement(
                 """
                 SELECT user_id, vault_generation, version, ciphertext, updated_at
@@ -148,7 +154,7 @@ class VaultRepository {
         ciphertext: String,
         vaultGeneration: Int,
     ): Int {
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.openVault(config).use { conn ->
             conn.autoCommit = false
             try {
                 val user = UUID.fromString(config.vaultUserId)

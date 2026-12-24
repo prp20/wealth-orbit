@@ -52,6 +52,7 @@ import com.wealthorbit.android.ui.components.TonalAction
 import com.wealthorbit.android.ui.components.pressScale
 import com.wealthorbit.android.ui.theme.LocalOrbitColors
 import com.wealthorbit.android.ui.theme.OrbitShapes
+import com.wealthorbit.android.vault.PortfolioBook
 import com.wealthorbit.android.vault.VaultRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,7 +102,7 @@ fun LearnScreen() {
                     if (cfg.groqApiKey.isBlank()) throw IllegalStateException("Add a Groq API key in Setup")
                     if (!store.isConfigured()) throw IllegalStateException("Complete setup first")
                     val skill = SkillLoader.load(context)
-                    val portfolio = runCatching { vaultRepo.loadDecrypted(cfg) }.getOrNull()
+                    val portfolio = runCatching { PortfolioBook.load(context, cfg, vaultRepo) }.getOrNull()
                     agent.answer(
                         config = cfg,
                         question = asked,
@@ -163,7 +164,7 @@ fun LearnScreen() {
             }
         } else {
             Text(
-                "Questions can use the portfolio and market data stored on this phone. Answers are educational only.",
+                LearnCopy.GROQ_DISCLOSURE,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

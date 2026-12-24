@@ -63,7 +63,6 @@ import com.wealthorbit.android.ui.theme.LocalNumberStyles
 import com.wealthorbit.android.ui.theme.LocalOrbitColors
 import com.wealthorbit.android.vault.DecryptedPortfolio
 import com.wealthorbit.android.vault.VaultRepository
-import com.wealthorbit.android.vault.VaultWriteStore
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +81,6 @@ fun PortfolioScreen(
     val repo = remember { VaultRepository() }
     val cache = remember { ScreenCache(context) }
     val importedStore = remember { ImportedHoldingsStore(context) }
-    val vaultWrites = remember { VaultWriteStore(context) }
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -110,8 +108,9 @@ fun PortfolioScreen(
             val imported = importedStore.load()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val vault = if (store.isConfigured()) repo.loadDecrypted(store.load()) else null
-                    val merged = if (vaultWrites.started() && vault != null) vault else HoldingsImport.merge(vault, imported)
+                    val cfg = if (store.isConfigured()) store.load() else null
+                    val vault = cfg?.let { runCatching { repo.loadDecrypted(it) }.getOrNull() }
+                    val merged = HoldingsImport.merge(vault, imported)
                     merged to vault
                 }
             }
@@ -370,7 +369,7 @@ private fun holdingShare(holding: CachedHolding, data: PortfolioSnapshot): Strin
 }
 
 @Composable
-fun TransactionsScreen(onBack: () -> Unit) {
+fun TransactionsScreen(onBack: () -> Unit, onEditTrade: (String) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { PoolerConfigStore(context) }
     val repo = remember { VaultRepository() }
@@ -426,6 +425,7 @@ fun TransactionsScreen(onBack: () -> Unit) {
                         groupIndex = index,
                         groupCount = monthItems.size,
                         titleMaxLines = 2,
+                        onClick = { if (tx.transactionId.isNotBlank()) onEditTrade(tx.transactionId) },
                     )
                     if (index < monthItems.lastIndex) Box(Modifier.padding(top = 2.dp))
                 }
@@ -434,18 +434,19 @@ fun TransactionsScreen(onBack: () -> Unit) {
     }
 }
 
-private fun holdingInvested(holding: com.wealthorbit.android.vault.HoldingView): BigDecimal =
-    runCatching { BigDecimal(holding.investedAmount) }.getOrNull() ?: BigDecimal.ZERO
+private fun holdingInvested(holding: com.wealthorbit.android.vault.HoldingView): BigDecimal? =
+    holding.investedAmount.toBigDecimalOrNull()
 
-private fun holdingCurrent(holding: com.wealthorbit.android.vault.HoldingView): BigDecimal =
-    holding.currentValue.toBigDecimalOrNull() ?: holdingInvested(holding)
+private fun holdingCurrent(holding: com.wealthorbit.android.vault.HoldingView): BigDecimal? =
+    holding.currentValue.toBigDecimalOrNull()
 
 private fun toSnapshot(portfolio: DecryptedPortfolio): PortfolioSnapshot {
-    val investedTotal = portfolio.holdings.fold(BigDecimal.ZERO) { acc, holding -> acc + holdingInvested(holding) }
-    val currentTotal = portfolio.holdings.fold(BigDecimal.ZERO) { acc, holding -> acc + holdingCurrent(holding) }
-    val hasCurrent = portfolio.holdings.any { it.currentValue.toBigDecimalOrNull() != null }
-    val funds = portfolio.holdings.filter { it.assetType == "MUTUAL_FUND" }.fold(BigDecimal.ZERO) { acc, holding -> acc + holdingCurrent(holding) }
-    val stocks = portfolio.holdings.filter { it.assetType == "STOCK" }.fold(BigDecimal.ZERO) { acc, holding -> acc + holdingCurrent(holding) }
+    val investedTotal = portfolio.holdings.mapNotNull { holdingInvested(it) }.fold(BigDecimal.ZERO, BigDecimal::add)
+    val currentValues = portfolio.holdings.mapNotNull { holdingCurrent(it) }
+    val currentTotal = currentValues.fold(BigDecimal.ZERO, BigDecimal::add)
+    val hasCurrent = currentValues.isNotEmpty()
+    val funds = portfolio.holdings.filter { it.assetType == "MUTUAL_FUND" }.mapNotNull { holdingCurrent(it) }.fold(BigDecimal.ZERO, BigDecimal::add)
+    val stocks = portfolio.holdings.filter { it.assetType == "STOCK" }.mapNotNull { holdingCurrent(it) }.fold(BigDecimal.ZERO, BigDecimal::add)
     val chips = if (currentTotal > BigDecimal.ZERO) {
         listOf(
             "Funds ${funds.multiply(BigDecimal(100)).divide(currentTotal, 0, RoundingMode.HALF_UP)}%",
@@ -453,7 +454,7 @@ private fun toSnapshot(portfolio: DecryptedPortfolio): PortfolioSnapshot {
         )
     } else emptyList()
     return PortfolioSnapshot(
-        invested = formatStockPrice(investedTotal),
+        invested = if (portfolio.holdings.any { holdingInvested(it) != null }) formatStockPrice(investedTotal) else "—",
         chips = chips,
         current = if (hasCurrent) formatStockPrice(currentTotal) else "",
         holdings = portfolio.holdings.map {
@@ -463,13 +464,13 @@ private fun toSnapshot(portfolio: DecryptedPortfolio): PortfolioSnapshot {
                 name = it.assetName,
                 subtitle = listOfNotNull(
                     it.assetType.ifBlank { "Holding" },
-                    it.quantity,
+                    it.quantity.ifBlank { "—" },
                     it.folio.takeIf { folio -> folio.isNotBlank() }?.let { folio -> "Folio $folio" },
                 ).joinToString(" · "),
-                invested = formatStockPrice(invested),
+                invested = invested?.let { value -> formatStockPrice(value) } ?: "—",
                 kind = it.assetType,
                 externalId = it.externalId,
-                amount = invested.toPlainString(),
+                amount = invested?.toPlainString(),
                 current = current?.let { value -> formatStockPrice(value) }.orEmpty(),
                 currentAmount = current?.toPlainString(),
             )

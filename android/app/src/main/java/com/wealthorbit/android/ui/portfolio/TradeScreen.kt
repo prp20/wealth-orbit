@@ -9,9 +9,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,33 @@ fun TradeScreen(onBack: () -> Unit, existingId: String? = null) {
     var hits by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(existingId) {
+        val id = existingId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val store = PoolerConfigStore(context)
+                if (!store.isConfigured()) error("Complete setup first")
+                val (snapshot, _) = VaultWriter().loadSnapshot(store.load())
+                val tx = snapshot.transactions.first { it.transactionId == id }
+                val asset = snapshot.assets.first { it.assetId == tx.assetId }
+                Triple(tx, asset, snapshot)
+            }
+        }
+        loaded.fold(
+            onSuccess = { (tx, asset, _) ->
+                kind = asset.assetType
+                side = tx.transactionType
+                externalId = asset.externalId
+                name = asset.assetName
+                query = asset.assetName
+                quantity = tx.quantity
+                price = tx.pricePerUnit
+                date = tx.transactionDate
+            },
+            onFailure = { error = it.message ?: "Could not load that trade" },
+        )
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ScreenHeader(title = if (existingId == null) "Add trade" else "Edit trade", subtitle = "Saved on this phone", onBack = onBack)
@@ -96,6 +125,8 @@ fun TradeScreen(onBack: () -> Unit, existingId: String? = null) {
                         runCatching {
                             val store = PoolerConfigStore(context)
                             if (!store.isConfigured()) error("Complete setup first")
+                            require(externalId.isNotBlank()) { "Symbol or scheme code is required" }
+                            require(runCatching { LocalDate.parse(date.trim()) }.isSuccess) { "Date must be YYYY-MM-DD" }
                             VaultWriter().saveTrade(
                                 store.load(),
                                 TradeDraft(kind, externalId.trim(), name.ifBlank { externalId.trim() }, side, quantity.trim(), price.trim(), date.trim(), existingId),
@@ -117,5 +148,34 @@ fun TradeScreen(onBack: () -> Unit, existingId: String? = null) {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (saving) "Saving…" else "Save trade") }
+        if (!existingId.isNullOrBlank()) {
+            OutlinedButton(
+                enabled = !saving,
+                onClick = {
+                    saving = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val store = PoolerConfigStore(context)
+                                if (!store.isConfigured()) error("Complete setup first")
+                                VaultWriter().deleteTrade(store.load(), existingId)
+                                VaultWriteStore(context).markStarted()
+                            }
+                        }
+                        saving = false
+                        result.fold(
+                            onSuccess = { onBack() },
+                            onFailure = {
+                                error = when (it) {
+                                    is VaultConflictException -> "Vault changed elsewhere. Go back, refresh, and retry."
+                                    else -> PostgresPooler.formatThrowable(it)
+                                }
+                            },
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Delete trade") }
+        }
     }
 }

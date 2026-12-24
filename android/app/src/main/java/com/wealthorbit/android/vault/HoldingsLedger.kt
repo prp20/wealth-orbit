@@ -3,6 +3,7 @@ package com.wealthorbit.android.vault
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 class InsufficientHoldingsException(message: String) : IllegalArgumentException(message)
@@ -14,11 +15,12 @@ object HoldingsLedger {
         val type = trade.type.uppercase()
         require(type == "BUY" || type == "SELL") { "transaction type must be BUY or SELL" }
         require(trade.assetType == "STOCK" || trade.assetType == "MUTUAL_FUND") { "asset type must be STOCK or MUTUAL_FUND" }
+        require(trade.externalId.isNotBlank()) { "symbol or scheme code is required" }
+        require(runCatching { LocalDate.parse(trade.date) }.isSuccess) { "date must be YYYY-MM-DD" }
         val amount = quantity.multiply(price)
         val assets = snapshot.assets.toMutableList()
-        val asset = assets.firstOrNull {
-            it.assetType == trade.assetType && it.externalId.equals(trade.externalId, ignoreCase = true)
-        } ?: VaultAsset(
+        val existing = assets.firstOrNull { matches(it, trade) }
+        val asset = existing ?: VaultAsset(
             assetId = UUID.randomUUID().toString(),
             assetType = trade.assetType,
             externalId = trade.externalId,
@@ -42,7 +44,7 @@ object HoldingsLedger {
 
     fun replay(snapshot: VaultSnapshot): VaultSnapshot {
         val holdings = linkedMapOf<String, MutableHolding>()
-        snapshot.transactions.sortedWith(compareBy<VaultTransaction> { it.transactionDate }.thenBy { it.transactionId }).forEach { tx ->
+        snapshot.transactions.sortedWith(replayOrder()).forEach { tx ->
             val quantity = tx.quantity.toBigDecimal()
             val amount = tx.transactionAmount.toBigDecimal()
             val current = holdings[tx.assetId]
@@ -85,6 +87,20 @@ object HoldingsLedger {
             },
         )
     }
+
+    internal fun matches(asset: VaultAsset, trade: TradeDraft): Boolean {
+        if (asset.assetType != trade.assetType) return false
+        if (asset.externalId.equals(trade.externalId, ignoreCase = true)) return true
+        if (trade.assetType != "MUTUAL_FUND") return false
+        val tradeName = trade.assetName.ifBlank { trade.externalId }
+        return asset.assetName.equals(tradeName, ignoreCase = true) ||
+            asset.externalId.equals(tradeName, ignoreCase = true) ||
+            asset.assetName.equals(trade.externalId, ignoreCase = true)
+    }
+
+    private fun replayOrder() = compareBy<VaultTransaction> { it.transactionDate }
+        .thenBy { if (it.transactionType.equals("SELL", ignoreCase = true)) 1 else 0 }
+        .thenBy { it.transactionId }
 
     private data class MutableHolding(
         val holdingId: String,
