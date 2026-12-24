@@ -35,6 +35,7 @@ fun SetupScreen(onConfigured: () -> Unit) {
     val store = remember { PoolerConfigStore(context) }
     val existing = remember { store.load() }
     var poolerUrl by remember { mutableStateOf(existing.poolerUrl) }
+    var mfPoolerUrl by remember { mutableStateOf(existing.mfPoolerUrl) }
     var secret by remember { mutableStateOf(existing.encryptionSecret) }
     var vaultUserId by remember { mutableStateOf(existing.vaultUserId) }
     var groqKey by remember { mutableStateOf(existing.groqApiKey) }
@@ -50,6 +51,7 @@ fun SetupScreen(onConfigured: () -> Unit) {
                 ?: throw IllegalStateException("Could not read file")
             val parsed = parseSetupJson(text)
             poolerUrl = parsed.poolerUrl
+            mfPoolerUrl = parsed.mfPoolerUrl
             secret = parsed.encryptionSecret
             vaultUserId = parsed.vaultUserId
             groqKey = parsed.groqApiKey
@@ -70,7 +72,8 @@ fun SetupScreen(onConfigured: () -> Unit) {
             Text("Import setup file")
         }
         val fieldShape = com.wealthorbit.android.ui.theme.OrbitShapes.large
-        OutlinedTextField(poolerUrl, { poolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted pooler URL") }, singleLine = true, shape = fieldShape)
+        OutlinedTextField(poolerUrl, { poolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted stock pooler URL") }, singleLine = true, shape = fieldShape)
+        OutlinedTextField(mfPoolerUrl, { mfPoolerUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Restricted fund pooler URL") }, singleLine = true, shape = fieldShape)
         OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Portfolio encryption secret") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, shape = fieldShape)
         OutlinedTextField(vaultUserId, { vaultUserId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Vault user ID") }, singleLine = true, shape = fieldShape)
         OutlinedTextField(groqKey, { groqKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Groq API key · optional") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, shape = fieldShape)
@@ -80,13 +83,14 @@ fun SetupScreen(onConfigured: () -> Unit) {
             onClick = {
                 error = when {
                     poolerUrl.isBlank() -> "Pooler URL is required"
+                    mfPoolerUrl.isBlank() -> "Fund pooler URL is required"
                     secret.isBlank() -> "Encryption secret is required"
                     vaultUserId.isBlank() -> "VAULT_USER_ID is required"
                     else -> null
                 }
                 if (error == null) {
                     try {
-                        store.save(AppConfig(poolerUrl, secret, vaultUserId, groqKey))
+                        store.save(AppConfig(poolerUrl, secret, vaultUserId, groqKey, mfPoolerUrl))
                         onConfigured()
                     } catch (e: Exception) {
                         error = e.message ?: "Could not save setup"

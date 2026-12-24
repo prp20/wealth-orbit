@@ -21,11 +21,12 @@ Wealth Orbit's own code and curated glossary seed definitions are separate from 
 | [docs/setup.md](docs/setup.md) | Full installer, seeds, sync, and operations |
 | [docs/architecture.md](docs/architecture.md) | Runtime diagram and module boundaries |
 
-## Dual database (by design)
+## Databases (by design)
 
 | Store | Env var | Holds |
 |-------|---------|--------|
-| Supabase Postgres (`market_data` schema) | `DATABASE_URL` | Shared research: masters, OHLC/NAV, fundamentals caps, sync jobs |
+| Supabase Postgres (`market_data` schema) | `DATABASE_URL` | Stocks, indexes, stock sync jobs, vault ciphertext |
+| Supabase Postgres (`market_data` schema) | `MF_DATABASE_URL` | Mutual-fund masters, NAV, metrics, holdings, fund sync jobs |
 | Local SQLite | `PORTFOLIO_SQLITE_URL` | Private ledger: users, portfolios, holdings, transactions |
 
 Market history does not belong in SQLite. See [docs/data/overview.md](docs/data/overview.md).

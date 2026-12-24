@@ -17,6 +17,7 @@ Short path from clone to a signed-in session. For every prompt and seed flag, se
 2. Open **Project Settings → Database → Connection string**.
 3. Choose **URI** and **Session** mode — port **5432** on `*.pooler.supabase.com`.
 4. Use that value as `DATABASE_URL` in setup (or paste into `.env`).
+5. Create a second project for mutual funds and use its session pooler URI as `MF_DATABASE_URL`.
 
 Do **not** use the direct host (`db.*.supabase.co`) or **Transaction** pooler (port **6543**). Guided setup rejects both. Add `sslmode=require` if missing on Supabase URLs.
 

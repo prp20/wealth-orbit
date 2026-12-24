@@ -7,6 +7,7 @@ import psycopg2
 import pandas as pd
 from psycopg2.extras import execute_values
 
+from backend.db import mf_connect
 from backend.market_data.sources import ensure_data_source
 
 logger = logging.getLogger("wealth_orbit.mutual_fund")
@@ -106,7 +107,7 @@ def sync_nav(
         rows = [row for row in rows if row[1] >= from_date]
     if to_date is not None:
         rows = [row for row in rows if row[1] <= to_date]
-    with psycopg2.connect(os.environ["DATABASE_URL"],connect_timeout=15) as conn:
+    with mf_connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT scheme_id FROM market_data.mutual_fund_reference WHERE scheme_code=%s",(scheme_code,)); found=cur.fetchone()
             if not found: raise RuntimeError(f"Unknown mutual-fund scheme: {scheme_code}")
@@ -137,7 +138,7 @@ def sync_nav(
 
 
 def has_nav_history(scheme_code: str) -> bool:
-    with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15) as conn:
+    with mf_connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT EXISTS (
@@ -151,7 +152,7 @@ def has_nav_history(scheme_code: str) -> bool:
             return bool(cur.fetchone()[0])
 
 def compute_metrics(scheme_code: str) -> dict:
-    with psycopg2.connect(os.environ["DATABASE_URL"],connect_timeout=15) as conn:
+    with mf_connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT h.nav_date,h.nav FROM market_data.mutual_fund_nav_history h JOIN market_data.mutual_fund_reference m ON m.scheme_id=h.scheme_id WHERE m.scheme_code=%s ORDER BY h.nav_date",(scheme_code,)); rows=cur.fetchall()
     if not rows: raise RuntimeError(f"No NAV history for {scheme_code}; sync NAV before computing metrics")

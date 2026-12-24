@@ -62,6 +62,12 @@ def _connection():
     return psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15)
 
 
+def _mf_connection():
+    from backend.db import mf_connect
+
+    return mf_connect()
+
+
 def normalize_stock_symbol(raw: str) -> str:
     symbol = (raw or "").strip().upper()
     if symbol.endswith(".NS"):
@@ -393,7 +399,7 @@ def upsert_stock(resolved: dict) -> tuple[dict, bool]:
 def upsert_fund(resolved: dict) -> tuple[dict, bool]:
     scheme_code = resolved["scheme_code"]
     scheme_name = resolved["scheme_name"]
-    with _connection() as conn:
+    with _mf_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """SELECT scheme_id, scheme_code, scheme_name

@@ -10,8 +10,10 @@ from pathlib import Path
 import psycopg2
 from psycopg2.extras import Json, execute_values
 
+from backend.db import mf_connect
+
 def _connection():
-    return psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15)
+    return mf_connect()
 
 
 def _repo_root() -> Path:

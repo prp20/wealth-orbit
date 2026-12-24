@@ -45,9 +45,11 @@ class SparklineCatalog {
             """.trimIndent(),
         )
 
-    fun funds(config: AppConfig, codes: List<String>, points: Int = 24): Map<String, List<Float>> =
-        load(
-            config,
+    fun funds(config: AppConfig, codes: List<String>, points: Int = 24): Map<String, List<Float>> {
+        val url = config.mfPoolerUrl.trim()
+        if (url.isBlank()) throw IllegalStateException("Fund catalog is not available on this connection")
+        return loadOn(
+            url,
             codes.distinct(),
             points,
             """
@@ -62,10 +64,14 @@ class SparklineCatalog {
             SELECT id, v FROM ranked WHERE rn <= ? ORDER BY id, d
             """.trimIndent(),
         )
+    }
 
-    private fun load(config: AppConfig, ids: List<String>, points: Int, sql: String): Map<String, List<Float>> {
+    private fun load(config: AppConfig, ids: List<String>, points: Int, sql: String): Map<String, List<Float>> =
+        loadOn(config.poolerUrl, ids, points, sql)
+
+    private fun loadOn(url: String, ids: List<String>, points: Int, sql: String): Map<String, List<Float>> {
         if (ids.isEmpty()) return emptyMap()
-        PostgresPooler.open(config.poolerUrl).use { conn ->
+        PostgresPooler.open(url).use { conn ->
             conn.isReadOnly = true
             return query(conn, ids, points, sql)
         }

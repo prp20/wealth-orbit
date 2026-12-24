@@ -220,6 +220,8 @@ def test_configure_new_env_writes_after_successful_probe(tmp_path, monkeypatch):
     assert "PORTFOLIO_SQLITE_URL=" in text
     assert "SESSION_SECRET=generated-secret" in text
     assert "secret-pass" in text  # stored intentionally in .env
+    assert "MF_DATABASE_URL=" in text
+    assert "ALEMBIC_MF_DATABASE_URL=" in text
     assert text.count("\n") >= 4
 
 

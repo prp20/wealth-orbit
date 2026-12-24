@@ -10,6 +10,8 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import Json, execute_values
 
+from backend.db import mf_connect, stock_connect
+
 from .mutual_fund_analytics import (
     METRIC_PERIODS,
     PERIOD_DAYS,
@@ -24,7 +26,11 @@ from .sources import ensure_data_source
 
 
 def _connection():
-    return psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=15)
+    return mf_connect()
+
+
+def _stock_connection():
+    return stock_connect()
 
 
 def _fund_rows(cur, scheme_code: str):
@@ -45,9 +51,11 @@ def recompute_metrics(scheme_code: str, force: bool = False, risk_free_rate: flo
                 raise RuntimeError(f"No NAV history for {scheme_code}; sync NAV before computing metrics")
             benchmark = None
             if benchmark_id:
-                date_col, close_col = resolve_index_history_columns(cur)
-                cur.execute(f'SELECT {quote_identifier(date_col)},{quote_identifier(close_col)} FROM market_data.index_daily_history WHERE index_id=%s ORDER BY {quote_identifier(date_col)}', (benchmark_id,))
-                benchmark = pd.DataFrame(cur.fetchall(), columns=["date", "nav"])
+                with _stock_connection() as stock_conn:
+                    with stock_conn.cursor() as stock_cur:
+                        date_col, close_col = resolve_index_history_columns(stock_cur)
+                        stock_cur.execute(f'SELECT {quote_identifier(date_col)},{quote_identifier(close_col)} FROM market_data.index_daily_history WHERE index_id=%s ORDER BY {quote_identifier(date_col)}', (benchmark_id,))
+                        benchmark = pd.DataFrame(stock_cur.fetchall(), columns=["date", "nav"])
             snapshot = metric_snapshot(nav, benchmark, risk_free_rate)
             as_of = nav.iloc[-1]["date"]
             periods = METRIC_PERIODS
@@ -86,30 +94,44 @@ def recompute_metrics(scheme_code: str, force: bool = False, risk_free_rate: flo
 
 def sync_benchmark(scheme_code: str, force: bool = False) -> dict:
     from .providers.groww_indices import GrowwIndexProvider
-    with _connection() as conn:
+    with _connection() as mf_conn:
+        with mf_conn.cursor() as mf_cur:
+            mf_cur.execute(
+                "SELECT scheme_id, benchmark_index_id FROM market_data.mutual_fund_reference WHERE scheme_code=%s",
+                (scheme_code,),
+            )
+            fund = mf_cur.fetchone()
+    if not fund or not fund[1]:
+        raise RuntimeError(f"No active Groww benchmark mapping for {scheme_code}")
+    benchmark_id = fund[1]
+    with _stock_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT m.scheme_id,m.benchmark_index_id,p.trading_symbol,p.provider,p.exchange,p.segment
-                FROM market_data.mutual_fund_reference m
-                LEFT JOIN market_data.index_provider_mappings p ON p.index_id=m.benchmark_index_id AND p.is_active=TRUE
-                WHERE m.scheme_code=%s""", (scheme_code,))
-            row = cur.fetchone()
-            if not row or not row[1] or not row[2]:
+            cur.execute(
+                """SELECT p.trading_symbol,p.provider,p.exchange,p.segment
+                FROM market_data.index_provider_mappings p
+                WHERE p.index_id=%s AND p.is_active=TRUE
+                ORDER BY CASE WHEN p.provider='groww' THEN 0 ELSE 1 END
+                LIMIT 1""",
+                (benchmark_id,),
+            )
+            mapping = cur.fetchone()
+            if not mapping or not mapping[0]:
                 raise RuntimeError(f"No active Groww benchmark mapping for {scheme_code}")
             date_col, _ = resolve_index_history_columns(cur)
             start = date(2000, 1, 1)
-            cur.execute(f'SELECT max({quote_identifier(date_col)}) FROM market_data.index_daily_history WHERE index_id=%s', (row[1],))
+            cur.execute(f'SELECT max({quote_identifier(date_col)}) FROM market_data.index_daily_history WHERE index_id=%s', (benchmark_id,))
             watermark = cur.fetchone()[0]
             if not force and watermark:
                 start = watermark + timedelta(days=1)
             end = date.today()
-            candles = GrowwIndexProvider().fetch_candles(row[2], start, end)
+            candles = GrowwIndexProvider().fetch_candles(mapping[0], start, end)
             source_id = ensure_data_source(cur, "groww")
-            values = [(row[1], c["date"], c.get("open"), c.get("high"), c.get("low"), c["close"], c.get("volume"), source_id) for c in candles]
+            values = [(benchmark_id, c["date"], c.get("open"), c.get("high"), c.get("low"), c["close"], c.get("volume"), source_id) for c in candles]
             if values:
                 date_identifier = quote_identifier(date_col)
                 execute_values(cur, f'''INSERT INTO market_data.index_daily_history(index_id,{date_identifier},open,high,low,close,volume,source_id)
                     VALUES %s ON CONFLICT(index_id,{date_identifier}) DO UPDATE SET open=EXCLUDED.open,high=EXCLUDED.high,low=EXCLUDED.low,close=EXCLUDED.close,volume=EXCLUDED.volume,source_id=EXCLUDED.source_id,updated_at=NOW()''', values, page_size=1000)
-            cur.execute("UPDATE market_data.index_provider_mappings SET last_successful_date=%s,updated_at=NOW() WHERE index_id=%s AND provider=%s", (max((c["date"] for c in candles), default=watermark), row[1], row[3]))
+            cur.execute("UPDATE market_data.index_provider_mappings SET last_successful_date=%s,updated_at=NOW() WHERE index_id=%s AND provider=%s", (max((c["date"] for c in candles), default=watermark), benchmark_id, mapping[1]))
         conn.commit()
     return {"scheme_code": scheme_code, "kind": "benchmark", "status": "completed", "records_processed": len(values), "force": force}
 

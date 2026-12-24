@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from _db import connect, ensure_project_paths
+from _db import mf_connect, ensure_project_paths
 
 ensure_project_paths()
 
@@ -21,7 +21,7 @@ def seed(
 
     limit = normalize_limit(limit)
     cutoff = retention_cutoff(history_period)
-    with connect() as connection:
+    with mf_connect() as connection:
         with connection.cursor() as cur:
             if scheme_codes is not None:
                 wanted = [str(code).strip() for code in scheme_codes if str(code).strip()]
@@ -76,7 +76,7 @@ def seed(
         time.sleep(delay_secs)
 
     if cutoff is not None:
-        with connect() as connection:
+        with mf_connect() as connection:
             with connection.cursor() as cur:
                 cur.execute(
                     "DELETE FROM market_data.mutual_fund_nav_history WHERE nav_date < %s",

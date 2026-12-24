@@ -8,7 +8,7 @@ from pathlib import Path
 
 from psycopg2.extras import execute_values
 
-from _db import connect, normalize_limit, resolve_data_dir  # noqa: E402
+from _db import connect, mf_connect, normalize_limit, resolve_data_dir  # noqa: E402
 
 FUNDS_CSV = "new_equity_only_updated.csv"
 
@@ -105,7 +105,17 @@ def seed(data_dir: Path | str | None = None, dry_run: bool = False, limit: int |
         }
 
     try:
-        with connect() as connection:
+        index_ids: dict[str, uuid.UUID] = {}
+        if indexes:
+            with connect() as stock_connection:
+                with stock_connection.cursor() as stock_cur:
+                    stock_cur.execute(
+                        "SELECT index_id, index_code FROM market_data.index_reference WHERE index_code = ANY(%s)",
+                        (list(indexes.keys()),),
+                    )
+                    index_ids = {code: index_id for index_id, code in stock_cur.fetchall()}
+
+        with mf_connect() as connection:
             with connection.cursor() as cur:
                 execute_values(
                     cur,
@@ -119,13 +129,6 @@ def seed(data_dir: Path | str | None = None, dry_run: bool = False, limit: int |
                     "ON CONFLICT (category_name) DO NOTHING",
                     [(category_id, name) for name, category_id in categories.items()],
                 )
-                if indexes:
-                    execute_values(
-                        cur,
-                        "INSERT INTO market_data.index_reference (index_id, index_name, index_code) VALUES %s "
-                        "ON CONFLICT (index_code) DO NOTHING",
-                        [(index_id, code, code) for code, index_id in indexes.items()],
-                    )
 
                 cur.execute(
                     "SELECT amc_id, amc_name FROM market_data.amc_reference WHERE amc_name = ANY(%s)",
@@ -160,13 +163,6 @@ def seed(data_dir: Path | str | None = None, dry_run: bool = False, limit: int |
                     (category, subcategory): subcategory_id
                     for subcategory_id, category, subcategory in cur.fetchall()
                 }
-                index_ids: dict[str, uuid.UUID] = {}
-                if indexes:
-                    cur.execute(
-                        "SELECT index_id, index_code FROM market_data.index_reference WHERE index_code = ANY(%s)",
-                        (list(indexes.keys()),),
-                    )
-                    index_ids = {code: index_id for index_id, code in cur.fetchall()}
 
                 fund_rows = []
                 for preview in fund_preview:

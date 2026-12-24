@@ -5,6 +5,7 @@ Writes (default): ./wealth-orbit-android-setup.json
 
   {
     "pooler_url": "...",          # ANDROID_DATABASE_URL (required)
+    "mf_pooler_url": "...",       # ANDROID_MF_DATABASE_URL (required)
     "encryption_secret": "...",   # PORTFOLIO_ENCRYPTION_SECRET
     "vault_user_id": "...",       # VAULT_USER_ID
     "groq_api_key": "..."         # optional GROQ_API_KEY
@@ -63,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv(ROOT / ".env")
 
     pooler = (os.environ.get("ANDROID_DATABASE_URL") or "").strip()
+    mf_pooler = (os.environ.get("ANDROID_MF_DATABASE_URL") or "").strip()
     secret = (os.environ.get("PORTFOLIO_ENCRYPTION_SECRET") or "").strip()
     user_id = (os.environ.get("VAULT_USER_ID") or "").strip()
     groq = (os.environ.get("GROQ_API_KEY") or "").strip()
@@ -70,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     missing = []
     if not pooler:
         missing.append("ANDROID_DATABASE_URL (restricted Android pooler — not DATABASE_URL)")
+    if not mf_pooler:
+        missing.append("ANDROID_MF_DATABASE_URL (restricted Android MF pooler — not MF_DATABASE_URL)")
     if not secret:
         missing.append("PORTFOLIO_ENCRYPTION_SECRET")
     if not user_id:
@@ -88,9 +92,17 @@ def main(argv: list[str] | None = None) -> int:
             "Prefer the wealth_orbit_android role pooler URI.",
             file=sys.stderr,
         )
+    mf_pc = (os.environ.get("MF_DATABASE_URL") or "").strip()
+    if mf_pc and mf_pooler == mf_pc:
+        print(
+            "WARNING: ANDROID_MF_DATABASE_URL equals MF_DATABASE_URL. "
+            "Prefer the wealth_orbit_android_mf role pooler URI.",
+            file=sys.stderr,
+        )
 
     payload = {
         "pooler_url": _encode_postgres_uri(pooler),
+        "mf_pooler_url": _encode_postgres_uri(mf_pooler),
         "encryption_secret": secret,
         "vault_user_id": user_id,
         "groq_api_key": groq,

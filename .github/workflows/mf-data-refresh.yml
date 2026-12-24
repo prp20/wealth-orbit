@@ -1,0 +1,31 @@
+name: mf-data-refresh
+
+on:
+  schedule:
+    # 21:00 IST every day = 15:30 UTC.
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Sync Python deps
+        run: uv sync
+
+      - name: Incremental mutual-fund NAV refresh
+        run: uv run python portfolio-service/scripts/ci/refresh_market_incremental.py --skip-stocks --skip-indexes
+        env:
+          # Mutual-fund writer session pooler only. Never set PORTFOLIO_ENCRYPTION_SECRET,
+          # SUPABASE_SERVICE_ROLE_KEY, VAULT_USER_ID, or DATABASE_URL on this job.
+          MF_DATABASE_URL: ${{ secrets.MARKET_MF_DATABASE_URL }}
+          CI: "true"
+          # Optional override (repo Variable). 0 or unset = all seeded funds with NAV.
+          MARKET_REFRESH_FUND_LIMIT: ${{ vars.MARKET_REFRESH_FUND_LIMIT }}

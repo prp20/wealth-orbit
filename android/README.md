@@ -4,7 +4,7 @@ Lightweight Kotlin + Jetpack Compose client (`minSdk = 24`).
 
 ## What this app does
 
-- Setup: paste a **restricted session pooler URL** (market SELECT-only role), encryption secret, `VAULT_USER_ID`, optional Groq key
+- Setup: paste a **restricted stock pooler URL**, a **restricted fund pooler URL**, encryption secret, `VAULT_USER_ID`, optional Groq key
 - Home, Explore, Portfolio, Watchlist, and Learn tabs for daily research
 - Portfolio: decrypt the single vault document on device; figures stay cost basis
 - Market: read-only stock, fund, index, history, fundamentals, technicals, and screener SELECTs
@@ -15,7 +15,7 @@ Lightweight Kotlin + Jetpack Compose client (`minSdk = 24`).
 
 - Bulk OHLC sync or on-device LLM
 - Vault reset / DELETE on `portfolio_vault` (PC only)
-- Embed the PC `DATABASE_URL` or service-role keys
+- Embed the PC `DATABASE_URL`, `MF_DATABASE_URL`, or service-role keys
 
 ## Build
 
@@ -39,7 +39,7 @@ Store only in EncryptedSharedPreferences after setup — never commit pooler pas
 
 ### Transfer from PC without retyping
 
-1. Put `ANDROID_DATABASE_URL` (restricted Android pooler), `PORTFOLIO_ENCRYPTION_SECRET`, and `VAULT_USER_ID` in repo `.env`.
+1. Put `ANDROID_DATABASE_URL` (restricted stock pooler), `ANDROID_MF_DATABASE_URL` (restricted fund pooler), `PORTFOLIO_ENCRYPTION_SECRET`, and `VAULT_USER_ID` in repo `.env`.
 2. Export a one-time file (gitignored):
    ```bash
    uv run python portfolio-service/scripts/export_android_setup.py

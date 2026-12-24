@@ -15,7 +15,7 @@ class MutualFundReference(ReferenceBase):
     scheme_name: Mapped[str] = mapped_column(String(250), nullable=False)
     amc_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_data.amc_reference.amc_id"), nullable=False)
     subcategory_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_data.mutual_fund_subcategories.subcategory_id"), nullable=False)
-    benchmark_index_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("market_data.index_reference.index_id"))
+    benchmark_index_id: Mapped[uuid.UUID | None] = mapped_column()
     plan_type: Mapped[str] = mapped_column(String(20), nullable=False)
     option_type: Mapped[str] = mapped_column(String(30), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

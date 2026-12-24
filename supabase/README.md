@@ -20,6 +20,14 @@ The Android role is **market SELECT-only**. Uncomment vault `INSERT`/`UPDATE` in
 
 That role can write `market_data` only. It must not access `public.portfolio_vault`. Never put `PORTFOLIO_ENCRYPTION_SECRET` in Actions secrets.
 
+## GitHub Actions mutual-fund writer
+
+1. Run [gha_mf_writer.sql](./gha_mf_writer.sql) on the MF project (set a strong password).
+2. Create a **Session** pooler URI for role `gha_mf_writer`.
+3. Store it as GitHub Actions secret `MARKET_MF_DATABASE_URL`.
+
+Daily fund NAV refresh is [`.github/workflows/mf-data-refresh.yml`](../.github/workflows/mf-data-refresh.yml) at 21:00 IST.
+
 ## Optional: Auth + RLS
 
 [rls_portfolio_vault.sql](./rls_portfolio_vault.sql) and [grants_market_reader.sql](./grants_market_reader.sql) are for a future anon-key/JWT client. Not required when Android uses a restricted pooler URL.

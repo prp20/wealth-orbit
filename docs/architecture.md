@@ -35,13 +35,15 @@ flowchart TB
     VaultLib["vault crypto + export"]
   end
   subgraph cloud [Supabase session pooler]
-    PG[("market_data plaintext")]
+    PG[("stocks indexes vault")]
+    MF[("mutual funds")]
     Vault[("portfolio_vault ciphertext")]
   end
   subgraph local [PC local]
     SQL[("SQLite portfolio.db")]
   end
-  GHA["GitHub Actions market refresh"]
+  GHA["GitHub Actions stock/index refresh"]
+  MFGHA["GitHub Actions fund NAV refresh"]
   Groq["Groq API"]
   React --> FastAPI
   React --> Static
@@ -51,16 +53,19 @@ flowchart TB
   VaultAPI --> VaultLib
   Port --> SQL
   Mkt --> PG
+  Mkt --> MF
   VaultLib --> Vault
-  And -->|"restricted pooler URL"| PG
+  And -->|"restricted stock pooler URL"| PG
+  And -->|"restricted fund pooler URL"| MF
   And -->|"vault SELECT or limited write"| Vault
   And -->|"optional agent"| Groq
   GHA -->|"gha_market_writer"| PG
+  MFGHA -->|"gha_mf_writer"| MF
 ```
 
-- **Research reads** (most stock/MF list and detail endpoints) use `DATABASE_URL` and do not require login.
+- **Research reads** use `DATABASE_URL` for stocks/indexes and `MF_DATABASE_URL` for funds. They do not require login.
 - **Portfolio writes** on PC still use a session cookie backed by SQLite until cutover; encrypted cloud path is `public.portfolio_vault` via vault API / Android.
-- **Sync** runs in-process on PC (thread pool + `sync_jobs`); weekday incremental refresh also runs in GitHub Actions (`.github/workflows/market-data-refresh.yml`).
+- **Sync** runs in-process on PC (thread pool + `sync_jobs`); weekday stock/index refresh runs in GitHub Actions (`.github/workflows/market-data-refresh.yml`); daily fund NAV refresh runs around 21:00 IST (`.github/workflows/mf-data-refresh.yml` and `scripts/refresh_mf_daily.sh`).
 - **Android** never embeds the PC superuser pooler URL; setup stores a restricted role URI + encryption secret.
 
 ## Module boundaries (practical)

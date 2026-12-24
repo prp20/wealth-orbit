@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 import os
 
+import psycopg2
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -25,3 +26,29 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def get_reference_session() -> AsyncGenerator[AsyncSession, None]:
     async with ReferenceSessionFactory() as session:
         yield session
+
+
+def _sync_postgres_url(url: str) -> str:
+    return url.replace("postgresql+asyncpg://", "postgresql://").replace("+asyncpg", "")
+
+
+def stock_database_url() -> str:
+    url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not url:
+        raise RuntimeError("DATABASE_URL is not set")
+    return _sync_postgres_url(url)
+
+
+def mf_database_url() -> str:
+    url = (os.environ.get("MF_DATABASE_URL") or "").strip()
+    if not url:
+        raise RuntimeError("MF_DATABASE_URL is not set")
+    return _sync_postgres_url(url)
+
+
+def stock_connect(connect_timeout: int = 15):
+    return psycopg2.connect(stock_database_url(), connect_timeout=connect_timeout)
+
+
+def mf_connect(connect_timeout: int = 15):
+    return psycopg2.connect(mf_database_url(), connect_timeout=connect_timeout)

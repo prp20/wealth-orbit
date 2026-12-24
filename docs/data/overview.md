@@ -6,7 +6,8 @@ Wealth Orbit deliberately splits **private portfolio state** from **shared marke
 
 | Store | Connection | Schema / file | Typical size |
 |-------|------------|---------------|--------------|
-| Postgres | `DATABASE_URL` | `market_data` (Alembic under `migrations/`) | Cloud quota-bound (e.g. Supabase) |
+| Postgres stocks/indexes | `DATABASE_URL` | `market_data` stock/index tables (Alembic under `migrations/alembic`) | Cloud quota-bound (e.g. Supabase) |
+| Postgres funds | `MF_DATABASE_URL` | `market_data` fund tables (Alembic under `migrations/mf_alembic`) | Cloud quota-bound (e.g. Supabase) |
 | SQLite | `PORTFOLIO_SQLITE_URL` | Local `portfolio-service/portfolio.db` | Stays on your machine |
 | Postgres vault (multi-client) | same `DATABASE_URL` / Supabase | `public.portfolio_vault` — **ciphertext only** | Small (one row per user) |
 
@@ -51,4 +52,4 @@ Details: [market.md](market.md).
 
 React calls FastAPI `/api/v1/market-data/*` → `portfolio-service/backend/reference_service.py` and related modules → Postgres. Portfolio pages call `/api/v1/portfolios/*` → SQLite. Vault pages/API use `/api/v1/vault*` → encrypt/decrypt with `PORTFOLIO_ENCRYPTION_SECRET` → `public.portfolio_vault`.
 
-Android uses a **restricted session pooler** URI (see [../../supabase/android_readonly_role.sql](../../supabase/android_readonly_role.sql)): SELECT on `market_data`, vault as granted. GitHub Actions uses [../../supabase/gha_market_writer.sql](../../supabase/gha_market_writer.sql) (`MARKET_DATABASE_URL`) with **no** vault privileges.
+Android uses a **restricted session pooler** URI for stocks (see [../../supabase/android_readonly_role.sql](../../supabase/android_readonly_role.sql)): SELECT on stock `market_data`, vault as granted. Fund reads use a second restricted URI ([../../supabase/android_mf_readonly_role.sql](../../supabase/android_mf_readonly_role.sql)) with SELECT-only `market_data` and no vault grants. GitHub Actions uses [../../supabase/gha_market_writer.sql](../../supabase/gha_market_writer.sql) (`MARKET_DATABASE_URL`) with **no** vault privileges. Stock refresh stays `--skip-funds` until a later MF CI secret.

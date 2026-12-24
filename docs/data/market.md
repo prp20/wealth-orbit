@@ -1,6 +1,6 @@
 # Market data (Postgres)
 
-Schema: `market_data` (apply with `alembic -c migrations/alembic.ini upgrade head` using `ALEMBIC_DATABASE_URL` or `DATABASE_URL`).
+Schema: `market_data`. Stocks/indexes: `alembic -c migrations/alembic.ini upgrade head` using `ALEMBIC_DATABASE_URL` or `DATABASE_URL`. Funds: `alembic -c migrations/mf_alembic.ini upgrade head` using `ALEMBIC_MF_DATABASE_URL` or `MF_DATABASE_URL`.
 
 Domain code: `portfolio-service/backend/market_data/` and `reference_service.py`. HTTP: `backend_api/app/market_data_routes.py`.
 

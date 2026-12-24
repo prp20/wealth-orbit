@@ -10,7 +10,7 @@ The setup script takes a fresh clone to a running app. It installs the Python to
 - macOS, Linux, or Windows.
 - Node.js 20 or newer. If it is missing, the script prints one install command and stops. It does not install Node for you.
 
-Market research (funds, stocks, and index history) uses `DATABASE_URL`. The portfolio ledger never leaves the local SQLite file named by `PORTFOLIO_SQLITE_URL`.
+Stocks and indexes use `DATABASE_URL`. Mutual funds use `MF_DATABASE_URL`. The portfolio ledger never leaves the local SQLite file named by `PORTFOLIO_SQLITE_URL`.
 
 ## Create a Supabase database
 
@@ -18,6 +18,7 @@ Market research (funds, stocks, and index history) uses `DATABASE_URL`. The port
 2. Open **Project Settings → Database**.
 3. Under **Connection string**, choose the **URI** and **Session** mode (port **5432** on `*.pooler.supabase.com`).
 4. Copy that URI into the setup prompt (or into `.env` as `DATABASE_URL`).
+5. Create a second Supabase project for funds and paste its session pooler URI as `MF_DATABASE_URL`.
 
 Do **not** use the direct host (`db.*.supabase.co`) or **Transaction** mode (port **6543**). Guided setup rejects those. If `sslmode` is missing, setup appends `sslmode=require` for Supabase URLs.
 
@@ -80,16 +81,17 @@ Run the same script. It keeps the existing `.env` unless you say you want to rec
 
 ## Storage architecture
 
-Wealth Orbit uses **two databases on purpose**:
+Wealth Orbit uses **separate databases on purpose**:
 
 | Store | Env | Holds |
 |-------|-----|--------|
-| Supabase Postgres | `DATABASE_URL` | Shared market research (`market_data`); optional `public.portfolio_vault` ciphertext |
+| Supabase Postgres | `DATABASE_URL` | Stocks, indexes, stock `sync_jobs`; optional `public.portfolio_vault` ciphertext |
+| Supabase Postgres | `MF_DATABASE_URL` | Mutual-fund `market_data` tables and fund `sync_jobs` |
 | Local SQLite | `PORTFOLIO_SQLITE_URL` | Private portfolio ledger (users, holdings, transactions) until vault cutover |
 
 ### Multi-client vault (optional; Waves B+)
 
-**PC / server connection to Supabase is the session pooler URL you already use** — `DATABASE_URL` / `ALEMBIC_DATABASE_URL` in `.env` (port **5432** on `*.pooler.supabase.com`). Alembic, market sync, and PC vault read/write all use that Postgres URL. You do **not** need Email Auth.
+**PC / server connection to the stock project is the session pooler URL** — `DATABASE_URL` / `ALEMBIC_DATABASE_URL` in `.env` (port **5432** on `*.pooler.supabase.com`). Stock Alembic, stock/index sync, and PC vault read/write use that Postgres URL. Fund Alembic uses `ALEMBIC_MF_DATABASE_URL` / `MF_DATABASE_URL`. You do **not** need Email Auth.
 
 After `alembic upgrade head` includes `018_portfolio_vault`, add vault env vars on the PC:
 
@@ -99,7 +101,7 @@ PORTFOLIO_ENCRYPTION_SECRET=generate-a-long-random-string
 VAULT_USER_ID=generate-or-pick-a-uuid   # same id pasted into Android setup
 ```
 
-**Android** does **not** use the PC superuser URL. Create a restricted role ([supabase/android_readonly_role.sql](../supabase/android_readonly_role.sql)), build a **session pooler** URI for that role, and paste it into the Android **setup** screen with the encryption secret and `VAULT_USER_ID`.
+**Android** does **not** use the PC superuser URLs. Create a restricted stock role ([supabase/android_readonly_role.sql](../supabase/android_readonly_role.sql)) and a restricted fund role ([supabase/android_mf_readonly_role.sql](../supabase/android_mf_readonly_role.sql)), build **session pooler** URIs for those roles, and paste them into the Android **setup** screen with the encryption secret and `VAULT_USER_ID`.
 
 Push local SQLite → encrypted vault (CLI):
 
@@ -114,21 +116,41 @@ Details: [design/2026-11-23-multi-client-e2e-portfolio-design.md](design/2026-11
 
 ### GitHub Actions market refresh (optional)
 
-Scheduled incremental updates for `market_data` (indexes, seeded stock prices/metrics/technicals, seeded fund NAV). Workflow: [`.github/workflows/market-data-refresh.yml`](../.github/workflows/market-data-refresh.yml).
+Scheduled incremental updates for stock/index `market_data`. Workflow: [`.github/workflows/market-data-refresh.yml`](../.github/workflows/market-data-refresh.yml). That job skips mutual-fund NAV.
 
 1. Run [supabase/gha_market_writer.sql](../supabase/gha_market_writer.sql) (set a strong password). Confirm that role **cannot** `SELECT` `public.portfolio_vault`.
 2. Build a **Session** pooler URI for role `gha_market_writer`.
 3. In the GitHub repo: **Settings → Secrets and variables → Actions** → create secret `MARKET_DATABASE_URL` with that URI.
 4. Do **not** add `PORTFOLIO_ENCRYPTION_SECRET`, `VAULT_USER_ID`, or `SUPABASE_SERVICE_ROLE_KEY` to Actions secrets for this workflow.
-5. Trigger **market-data-refresh** via **Actions → Run workflow**, or wait for the weekday schedule (`17 12 * * 1-5` UTC ≈ 17:47 IST).
+5. Trigger **market-data-refresh** via **Actions → Run workflow**, or wait for the weekday schedule (`30 11 * * 1-5` UTC ≈ 17:00 IST).
 
-Local dry-run (uses your PC `DATABASE_URL`):
+### Mutual-fund NAV refresh (daily ~21:00 IST)
+
+After fund masters and NAV history are seeded, incremental NAV updates run every day around 21:00 IST.
+
+GitHub Actions workflow: [`.github/workflows/mf-data-refresh.yml`](../.github/workflows/mf-data-refresh.yml) (`30 15 * * *` UTC). Scheduled Actions jobs run from the default branch.
+
+1. Run [supabase/gha_mf_writer.sql](../supabase/gha_mf_writer.sql) on the **MF** project (set a strong password).
+2. Build a **Session** pooler URI for role `gha_mf_writer`.
+3. Store that URI as GitHub Actions secret `MARKET_MF_DATABASE_URL`.
+4. Do **not** put `MF_DATABASE_URL` superuser credentials, `PORTFOLIO_ENCRYPTION_SECRET`, or vault secrets in Actions.
+
+Local daily cron (this machine, 21:00 IST):
+
+```bash
+0 21 * * * /absolute/path/to/scripts/refresh_mf_daily.sh
+```
+
+The wrapper writes `mf-refresh.log` in the repo root. Fund-only refresh needs `MF_DATABASE_URL` and does not need `DATABASE_URL`.
+
+Local dry-run:
 
 ```bash
 uv run python portfolio-service/scripts/ci/refresh_market_incremental.py --dry-run
+uv run python portfolio-service/scripts/ci/refresh_market_incremental.py --dry-run --skip-stocks --skip-indexes
 ```
 
-Optional repo Variables: `MARKET_REFRESH_STOCK_LIMIT`, `MARKET_REFRESH_FUND_LIMIT` (defaults 50 / 30).
+Optional repo Variables: `MARKET_REFRESH_STOCK_LIMIT`, `MARKET_REFRESH_FUND_LIMIT` (0 or unset = all seeded instruments).
 
 **Persist (facts):** masters, OHLC / NAV / index history (default **10y**), fundamentals (5 annual + 6 quarterly periods), shareholding, latest Yahoo daily metrics, latest-day technical indicators, sync jobs.
 
@@ -188,7 +210,7 @@ curl -X POST "$API/market-data/instruments/stocks?enqueue_history=true&history_p
 
 ## Seed flags
 
-Reference CSVs live under `data/seed/`. With `DATABASE_URL` set:
+Reference CSVs live under `data/seed/`. With `DATABASE_URL` and `MF_DATABASE_URL` set:
 
 ```bash
 # Indexes: masters + ~10y history for Home
